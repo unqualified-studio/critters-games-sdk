@@ -1,6 +1,7 @@
 /* Цвета и основа Critters. Подключать необязательно, но так игра выглядит своей. */
 :root {
   --bg: #0f1016; --panel: #2a2f41; --panel-2: #3c4258; --ink: #fff; --muted: #b4b8c2; --lime: #c6f432; --dark: #191a1f;
+  --safe-top: 0px; --safe-right: 0px; --safe-bottom: 0px; --safe-left: 0px;
   color-scheme: dark;
   font: 500 16px/1.4 Critters, system-ui, sans-serif;
 }

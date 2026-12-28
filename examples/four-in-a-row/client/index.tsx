@@ -1,7 +1,7 @@
 import '@critters/sdk/theme.css';
 import './style.css';
 import { type Mood, critterUrl } from '@critters/sdk/client';
-import { startGame, useGame } from '@critters/sdk/react';
+import { Avatar, startGame, useGame, useSecondsLeft } from '@critters/sdk/react';
 import { useEffect } from 'react';
 import { COLS, type View, WIN_ROUNDS, landing } from '../shared/board.ts';
 
@@ -17,11 +17,11 @@ function Game() {
   useEffect(() => { if (winner !== null) haptic(won ? 'success' : 'error'); }, [winner]);
 
   const mood = (cell: number): Mood => (!line ? 'calm' : line.includes(cell) ? 'happy' : 'sad');
-  // Чей ход и сколько осталось, показывает шапка платформы.
   return (
     <main>
+      <Top />
       <p className={over ? 'news' : ''} role="status" key={over ? 'over' : 'play'}>
-        {!over ? `Раунд ${round}, играем до ${WIN_ROUNDS} побед` : winner === null ? 'Ничья в раунде' : won ? 'Раунд ваш!' : `Раунд берёт ${player(sides[winner]!)?.name}`}
+        {!over ? `Раунд ${round} · ${mine ? 'ваш ход' : `ходит ${player(sides[turn]!)?.name}`}` : winner === null ? 'Ничья в раунде' : won ? 'Раунд ваш!' : `Раунд берёт ${player(sides[winner]!)?.name}`}
       </p>
       <div className={`board ${mine ? 'open' : ''}`} key={round}>
         {board.map((who, i) => (
@@ -38,6 +38,29 @@ function Game() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** Выход, время на ход и счёт раундов. Себя показываем справа. */
+function Top() {
+  const { me, players, scores, view, exit } = useGame<View>();
+  const left = useSecondsLeft();
+  const rival = players.find((p) => p.id !== me.id)!;
+  return (
+    <header>
+      <button className="exit" aria-label="Выйти из игры" onClick={exit}>×</button>
+      {[rival, me].map((p) => {
+        const turn = view.phase !== 'over' && view.sides[view.turn] === p.id;
+        return (
+          <div key={p.id} className={`side ${turn ? 'turn' : ''}`}>
+            <Avatar player={p} size={34} />
+            <span>{p.name}</span>
+            <b aria-label={`Побед: ${scores[p.id]} из ${WIN_ROUNDS}`}>{scores[p.id]}</b>
+            {turn && left !== null && <i role="timer" className={left <= 5 ? 'low' : ''}>{left}</i>}
+          </div>
+        );
+      })}
+    </header>
   );
 }
 
