@@ -1,8 +1,7 @@
-import { AdditiveBlending, type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
+import { type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { starShape } from './boxer.ts';
-import { Crowd } from './crowd.ts';
+import { starShape } from './heroes.ts';
 
 const ELEVATION = 0.66;
 const SPARKS = 170;
@@ -11,19 +10,17 @@ export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Spark = { p: Vector3; v: Vector3; life: number; size: number; /** Конфетти падает медленно и кружится. */ light: boolean; color: string };
 
-/** Ринг, свет, зрители, искры и камера. */
+/** Ринг, свет, искры и камера. */
 export class Arena {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(34, 1, 1, 90);
   private renderer: WebGLRenderer;
-  readonly crowd: Crowd;
   private sparks: Spark[] = [];
   private stars: InstancedMesh;
   private ropes: { mesh: Mesh; home: Float32Array; side: number; shake: number }[] = [];
   private view = { x: 0, z: 0, wide: 5.5, deep: 5.5 };
   private shake = 0;
   private bulbs!: InstancedMesh;
-  private beams: Mesh[] = [];
   private party = 0;
   private colors: string[] = [];
   private half: number;
@@ -33,7 +30,7 @@ export class Arena {
   private level = 0;
   private slow = 0;
 
-  constructor(canvas: HTMLCanvasElement, half: number, teams: readonly number[]) {
+  constructor(canvas: HTMLCanvasElement, half: number) {
     this.half = half;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -60,9 +57,6 @@ export class Arena {
     this.sun = sun;
     scene.add(sun);
     this.ring();
-    this.crowd = new Crowd(half, teams, calm);
-    scene.add(this.crowd.group);
-    this.lights();
     this.stars = new InstancedMesh(starShape, new MeshBasicMaterial({ color: '#ffffff' }), SPARKS);
     this.stars.frustumCulled = false;
     for (let i = 0; i < SPARKS; i++) this.stars.setColorAt(i, new Color('#fff'));
@@ -149,22 +143,6 @@ export class Arena {
     });
   }
 
-  /** Лучи прожекторов: просто полупрозрачные конусы. */
-  private lights() {
-    const fade = Object.assign(document.createElement('canvas'), { width: 4, height: 128 }), g = fade.getContext('2d')!, ramp = g.createLinearGradient(0, 0, 0, 128);
-    ramp.addColorStop(0, '#fff');
-    ramp.addColorStop(1, '#000');
-    g.fillStyle = ramp;
-    g.fillRect(0, 0, 4, 128);
-    for (const [x, color] of [[-1, '#7f8cff'], [1, '#ff8a5c'], [-0.35, '#c58bff'], [0.35, '#6fd0ff']] as const) {
-      const cone = new ConeGeometry(1.7, 13, 28, 1, true).translate(0, -6.5, 0);
-      const beam = new Mesh(cone, new MeshBasicMaterial({ color, map: new CanvasTexture(fade), transparent: true, opacity: 0.17, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-      beam.position.set(x * (this.half + 1.5), 9.5, -this.half - 2.5);
-      this.scene.add(beam);
-      this.beams.push(beam);
-    }
-  }
-
   burst(x: number, y: number, z: number, power: number, colors: readonly string[]) {
     const n = Math.round(5 + power * 9);
     for (let i = 0; i < n; i++) {
@@ -218,8 +196,6 @@ export class Arena {
     camera.lookAt(view.x + sx, 0.95 + sy, view.z);
 
     const place = new Matrix4(), tint = new Color();
-    this.crowd.update(view, dt, time);
-    this.beams.forEach((b, i) => { b.rotation.set(-0.5, 0, (calm ? 0 : Math.sin(time * 0.6 + i * 1.7) * 0.28) - b.position.x * 0.05); });
     for (let i = 0; i < this.bulbs.count; i++) this.bulbs.setColorAt(i, tint.set((i + (calm ? 0 : Math.floor(time * 5))) % 3 ? '#a8481d' : '#fff1b8'));
     this.bulbs.instanceColor!.needsUpdate = true;
     this.party -= dt;
@@ -252,6 +228,12 @@ export class Arena {
       spot.needsUpdate = true;
     }
     this.renderer.render(this.scene, camera);
+  }
+
+  /** Для фона: где дальний край ринга, куда сместилась камера и насколько она близко. */
+  horizon(w: number, h: number) {
+    const back = new Vector3(this.view.x, 0.2, -this.half - 0.6), near = this.project(back, w, h), side = this.project(back.clone().setX(this.view.x + 1), w, h);
+    return { y: near.y, shift: this.view.x * (side.x - near.x) * 0.6, zoom: (side.x - near.x) / 34 };
   }
 
   /** Где точка на экране. */

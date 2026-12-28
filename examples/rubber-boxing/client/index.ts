@@ -3,13 +3,15 @@ import './style.css';
 import { PLAYER_COLORS, connect, createPredictor } from '@critters/sdk/client';
 import { type Hit, type Input, type Ring, step, weak } from '../shared/sim.ts';
 import { Arena, calm } from './arena.ts';
+import { Backdrop } from './backdrop.ts';
 import { BoxerView } from './boxer.ts';
+import { HERO_NAMES } from './heroes.ts';
 import { createControls } from './controls.ts';
 
 const WORDS = ['БАМ!', 'ШМЯК!', 'БАЦ!', 'ХЛОП!', 'БУМ!'];
 const root = document.getElementById('root')!;
-root.innerHTML = '<canvas></canvas><div class="over" aria-hidden="true"></div><p class="banner" role="status"></p>';
-const canvas = root.querySelector('canvas')!, over = root.querySelector<HTMLElement>('.over')!, banner = root.querySelector<HTMLElement>('.banner')!;
+root.innerHTML = '<canvas class="crowd"></canvas><canvas class="ring"></canvas><div class="over" aria-hidden="true"></div><p class="banner" role="status"></p>';
+const canvas = root.querySelector<HTMLCanvasElement>('.ring')!, over = root.querySelector<HTMLElement>('.over')!, banner = root.querySelector<HTMLElement>('.banner')!;
 
 const client = await connect<Ring>();
 const controls = createControls(root);
@@ -28,11 +30,12 @@ let arena: Arena | null = null;
 try {
   // Надпись на борту рисуем нашим шрифтом, поэтому ждём его.
   await document.fonts.load('900 74px Critters', 'Ё').catch(() => {});
-  arena = new Arena(canvas, client.players.length > 2 ? 5 : 4.3, client.players.map((p) => p.color));
+  arena = new Arena(canvas, client.players.length > 2 ? 5 : 4.3);
 } catch {
   banner.textContent = 'На этом устройстве не включается 3D. Попробуйте обновить приложение.';
   banner.className = 'banner on';
 }
+const crowd = new Backdrop(root.querySelector<HTMLCanvasElement>('.crowd')!, [...new Set(client.players.map((p) => p.color))], calm);
 const views = new Map<string, { view: BoxerView; tag: HTMLElement }>();
 for (const p of client.players) {
   const view = new BoxerView(p.color), tag = document.createElement('span');
@@ -68,7 +71,7 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
     const from = world.state?.b[e.to], dx = (from?.x ?? e.x) - e.x, dz = (from?.z ?? e.z) - e.z, d = Math.hypot(dx, dz) || 1;
     views.get(e.to)?.view.hit(e.p, dx / d, dz / d);
     arena?.burst(e.x, e.y, e.z, e.p, ['#ffffff', '#ffd93b', color(e.by)]);
-    if (e.p > 0.5) arena?.crowd.react(team(e.by), 'joy', e.p);
+    if (e.p > 0.5) crowd.react(team(e.by), e.p);
     if (e.p > 0.55 && performance.now() - lastWord > 220) {
       lastWord = performance.now();
       word(e.x, e.y, e.z, e.p, color(e.by));
@@ -80,16 +83,19 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
     const b = world.state?.b[e.who];
     if (b) arena?.burst(b.x + b.lx * 1.6, 0.2, b.z + b.lz * 1.6, 1.1, ['#fff4dc', '#e2c894']);
     arena?.jolt(0.7);
-    arena?.crowd.react(team(e.who), 'sad', 1.2);
+    crowd.flash();
     if (e.who === me) { client.haptic('error'); say(e.self ? 'Голова закружилась' : 'Вас уронили', 1300); }
   } else if (e.k === 'extra') say('Ничья! Ещё 20 секунд', 2200);
   else {
     const scores = client.frame?.scores ?? {}, best = Math.max(...Object.values(scores)), won = client.players.filter((p) => scores[p.id] === best);
     say(won.length > 1 ? 'Ничья' : won[0]?.id === me ? 'Вы устояли!' : `Победа: ${won[0]?.name ?? ''}`, 9000);
     arena?.celebrate(won.map((p) => color(p.id)));
-    for (const p of won) arena?.crowd.react(p.color, 'joy', 5);
+    for (const p of won) crowd.react(p.color, 5);
   }
 });
+
+// Аватарка в шапке у игрока своя, поэтому героя называем словами.
+if ((client.frame?.v.t ?? 0) < 60) say(`Вы - ${HERO_NAMES[client.me.color % 4]}`, 3000);
 
 let warned = false;
 const pushed = new Map<string, number>();
@@ -115,6 +121,8 @@ let last = performance.now();
     if (side >= 0 && t - (pushed.get(id) ?? 0) > 350) { pushed.set(id, t); arena.rope(side, 0.06 + Math.hypot(b.vx, b.vz) * 0.06); }
   }
   arena.draw(spots, dt, time, w, h, free);
+  const back = arena.horizon(w, h);
+  crowd.draw(w, h, back.y, back.shift, back.zoom, time);
   for (const { view, tag } of views.values()) {
     if (tag.hidden) continue;
     const p = arena.project(view.top, w, h);

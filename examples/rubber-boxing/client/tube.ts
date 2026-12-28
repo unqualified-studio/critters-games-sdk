@@ -23,6 +23,8 @@ export class Tube {
     shape.setIndex(index);
     shape.setAttribute('position', this.spots);
     shape.setAttribute('normal', this.normals);
+    // Рисунок одежды меняется только вдоль трубы.
+    shape.setAttribute('uv', new BufferAttribute(new Float32Array(Array.from({ length: count * sides }, (_, k) => [0.5, Math.floor(k / sides) / (count - 1)]).flat()), 2));
     this.mesh = new Mesh(shape, material);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
