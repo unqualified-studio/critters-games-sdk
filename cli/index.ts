@@ -11,6 +11,7 @@ const HELP = `critters - инструменты для игр Critters
   critters dev [папка] [--port N]    симулятор платформы: телефоны, робот, задержка, обрывы
   critters check [папка]             проверить игру, как это сделает платформа
   critters pack [папка]              проверить и собрать архив для платформы
+  critters demo [папка]              собрать страницу, где можно сыграть с роботом без сервера
   critters publish [папка]           собрать и отправить черновик на платформу
                                      (адрес в CRITTERS_URL, ключ в CRITTERS_TOKEN)
   critters mcp [папка с играми]      MCP-сервер: Claude сам создаёт, проверяет и загружает игры`;
@@ -43,7 +44,7 @@ function create(name: string | undefined) {
   writeFileSync(manifest, `${JSON.stringify({ ...json, id: name }, null, 2)}\n`);
   writeFileSync(join(target, 'package.json'), `${JSON.stringify({
     name, private: true, type: 'module',
-    scripts: { dev: 'critters dev', check: 'critters check', pack: 'critters pack', typecheck: 'tsc --noEmit' },
+    scripts: { dev: 'critters dev', check: 'critters check', pack: 'critters pack', demo: 'critters demo', typecheck: 'tsc --noEmit' },
     dependencies: { '@critters/sdk': option('sdk') ?? nearby(target), react: '^19', 'react-dom': '^19' },
     devDependencies: { '@types/bun': pkg.devDependencies['@types/bun'], '@types/react': '^19', '@types/react-dom': '^19', typescript: pkg.devDependencies.typescript },
   }, null, 2)}\n`);
@@ -87,6 +88,11 @@ try {
     const file = join(dir, 'dist', `${manifest.id}-${manifest.version}.zip`);
     await Bun.write(file, zip);
     console.log(`\nАрхив: ${file} (${kb(zip.length)})`);
+  } else if (command === 'demo') {
+    const { buildDemo } = await import('../simulator/demo-build.ts');
+    const out = join(dir, 'dist', 'demo');
+    const files = await buildDemo(await verified(), out);
+    console.log(`\nСтраница: ${out}\nФайлы: ${files.join(', ')}`);
   } else if (command === 'publish') {
     const url = process.env.CRITTERS_URL?.replace(/\/+$/, '');
     const token = process.env.CRITTERS_TOKEN;

@@ -1,0 +1,29 @@
+main { height: 100%; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 2px 10px 34px; }
+main > p { display: grid; place-items: center; min-height: 44px; color: var(--muted); font-weight: 650; text-align: center; }
+main > p.news { color: #fff; font-size: 1.6rem; font-weight: 750; line-height: 1.1; animation: news .4s ease-out; }
+
+.board { position: relative; width: min(100%, (100vh - 96px) * 7 / 6.15, 500px); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 10px; border-radius: 30px; background: linear-gradient(160deg, #7c3cf0, #3d1496); animation: rise .35s ease-out; }
+.board > i { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / .38); transition: opacity .25s, background .25s; }
+.board img { display: block; width: 84%; pointer-events: none; }
+.board .dim { opacity: .4; }
+.board .won { background: var(--lime); }
+.board .won img { animation: hop .7s ease-in-out infinite; }
+/* Чем ниже падать, тем дольше. В конце зверёк приседает от удара. */
+.board .fall { animation: fall calc(.2s + var(--rows) * .06s) cubic-bezier(.5, 0, .9, .6), land .28s calc(.2s + var(--rows) * .06s) ease-out; }
+.board .won .fall { animation: fall calc(.2s + var(--rows) * .06s) cubic-bezier(.5, 0, .9, .6), hop .7s calc(.2s + var(--rows) * .06s) ease-in-out infinite; }
+
+.columns { position: absolute; inset: 0 7px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.columns button { display: grid; justify-items: center; align-content: start; border-radius: 18px; }
+.columns img { opacity: 0; translate: 0 -62%; transition: opacity .12s; }
+.columns button:active:not(:disabled), .columns button:focus-visible { background: rgb(255 255 255 / .2); }
+@media (hover: hover) {
+  .columns button:hover:not(:disabled) { background: rgb(255 255 255 / .12); }
+  .columns button:hover:not(:disabled) img { opacity: 1; }
+}
+
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+@keyframes news { from { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.1); } }
+@keyframes fall { from { transform: translateY(calc(var(--rows) * -120%)); } }
+@keyframes land { 30% { transform: translateY(8%) scale(1.14, .82); } 65% { transform: translateY(-7%) scale(.95, 1.06); } }
+@keyframes hop { 0%, 100% { transform: scale(1.05, .95); } 50% { transform: translateY(-8%) scale(.97, 1.03); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

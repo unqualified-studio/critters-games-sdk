@@ -9,6 +9,9 @@ import pkg from '../package.json';
 const CLI = join(import.meta.dir, 'index.ts');
 const LIMIT_MS = 90_000;
 const TEXT_MAX = 20_000;
+const SHARE = 'Чтобы дать автору ссылку, выложите все файлы этой папки одним артефактом: index.html главный, пути остальных сохраните, например fonts/latin.woff2. '
+  + 'После правок соберите заново и обновите тот же артефакт, чтобы ссылка не менялась. Если выкладывать артефакты нечем, подойдёт любой хостинг файлов. '
+  + 'С диска двойным щелчком страница не откроется: ей нужен адрес http.';
 
 type Answer = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const say = (text: string, isError = false): Answer => ({ content: [{ type: 'text', text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}\n… обрезано` : text }], ...(isError && { isError }) });
@@ -84,7 +87,8 @@ export function serveMcp(folder: string) {
   const game = z.string().min(1).max(200).describe('Папка игры относительно рабочей папки, например find-pair. Если игра лежит в самой рабочей папке, точка');
   const make = () => {
     const mcp = new McpServer({ name: 'critters-games', version: pkg.version }, {
-      instructions: 'Разработка игр для Critters. Порядок: read_guide, create_game, правка файлов, check_game, start_simulator, upload_draft. '
+      instructions: 'Разработка игр для Critters. Порядок: read_guide, create_game, правка файлов, check_game, start_simulator или build_demo, upload_draft. '
+        + 'Если автор не может открыть симулятор на этом компьютере, соберите build_demo и дайте ему ссылку на страницу. '
         + 'upload_draft загружает черновик, его видят только администраторы. Открыть игру игрокам отсюда нельзя.',
     });
     const read = { readOnlyHint: true, openWorldHint: false };
@@ -108,6 +112,14 @@ export function serveMcp(folder: string) {
       guarded(async (a) => { const r = await cli('check', find(a.game)); return say(r.text, !r.ok); }));
     mcp.registerTool('pack_game', { title: 'Собрать архив', description: 'Проверяет игру и кладёт архив в её папку dist. Архив можно отправить боту.', annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }) },
       guarded(async (a) => { const r = await cli('pack', find(a.game)); return say(r.text, !r.ok); }));
+    mcp.registerTool('build_demo', {
+      title: 'Собрать страницу для пробы',
+      description: 'Собирает в dist/demo страницу, где в игру можно сыграть с роботом в браузере, без сервера и платформы. Её можно выложить артефактом Claude или на любой хостинг файлов. Нужен робот.',
+      annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }),
+    }, guarded(async (a) => {
+      const r = await cli('demo', find(a.game));
+      return say(r.ok ? `${r.text}\n\n${SHARE}` : r.text, !r.ok);
+    }));
     mcp.registerTool('start_simulator', { title: 'Открыть симулятор', description: 'Запускает симулятор платформы с телефонами рядом и возвращает его адрес.', annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }) },
       guarded((a) => simulate(find(a.game))));
     mcp.registerTool('stop_simulator', { title: 'Закрыть симулятор', description: 'Останавливает симулятор, запущенный через start_simulator.', annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }) },

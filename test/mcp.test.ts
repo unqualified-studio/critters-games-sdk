@@ -45,7 +45,7 @@ describe('MCP для разработки', () => {
 
   it('называет инструменты и честно помечает те, что только читают', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['check_game', 'create_game', 'list_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'upload_draft']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['build_demo', 'check_game', 'create_game', 'list_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'upload_draft']);
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['check_game', 'list_games', 'read_guide']);
     expect((await call('read_guide')).text).toContain('game.json');
   });
@@ -58,6 +58,21 @@ describe('MCP для разработки', () => {
     expect(bad.bad).toBe(true);
     expect(bad.text).toContain('сломано');
     expect((await call('pack_game', { game: 'tic' })).text).toContain('tic-tac-toe-1.0.0.zip');
+  }, 20_000);
+
+  it('собирает страницу для пробы, без робота отказывает', async () => {
+    const page = await call('build_demo', { game: 'tic' });
+    expect(page).toMatchObject({ bad: false, text: expect.stringContaining('артефакт') });
+    const out = join(root, 'tic/dist/demo');
+    for (const f of /Файлы: (.+)/.exec(page.text)![1]!.split(', ')) expect(await Bun.file(join(out, f)).exists()).toBe(true);
+    const html = await Bun.file(join(out, 'index.html')).text();
+    expect(html).toContain('Играть с роботом');
+    expect(html).not.toContain('{{');
+    const manifest = join(root, 'tic/game.json');
+    const before = await Bun.file(manifest).text();
+    writeFileSync(manifest, before.replace('"robot": true', '"robot": false'));
+    expect(await call('build_demo', { game: 'tic' })).toMatchObject({ bad: true, text: expect.stringContaining('нужен робот') });
+    writeFileSync(manifest, before);
   }, 20_000);
 
   it('не выходит за рабочую папку', async () => {

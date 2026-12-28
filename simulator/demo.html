@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>{{title}}</title>
+<meta name="claude:search" content="{{search}}">
+<link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body style="--game: {{color}}">
+<main id="home">
+  <div class="card">
+    <img src="{{cover}}" alt="">
+    <h1>{{title}}</h1>
+    <p>{{about}}</p>
+  </div>
+  <p class="rules">{{rules}}</p>
+  <button class="btn main" id="play" type="button">{{play}}</button>
+  <p class="note">Проба игры, версия {{version}}. Очки в профиль не идут.</p>
+</main>
+<div id="match" hidden></div>
+<script type="application/json" id="manifest">{{manifest}}</script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

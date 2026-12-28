@@ -18,6 +18,8 @@ jobs:
       - run: bun test
       - run: bun cli/index.ts pack templates/turns
       - run: bun cli/index.ts pack templates/realtime
+      - run: bun cli/index.ts demo examples/four-in-a-row
+      - run: bun cli/index.ts demo templates/realtime
       # Новая игра в чистой папке
       - run: |
           bun pm pack --destination /tmp

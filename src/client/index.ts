@@ -3,7 +3,7 @@ import type { Frame, FromGame, Haptic, ScreenPlayer, ToGame } from '../types.ts'
 
 export type { Frame, Haptic, ScreenPlayer } from '../types.ts';
 export { createPredictor, type Predictor } from './predictor.ts';
-export { PLAYER_COLORS } from '../critters.ts';
+export { type Mood, PLAYER_COLORS, critterUrl } from '../critters.ts';
 
 export type GameClient<V = any> = {
   readonly me: ScreenPlayer;
