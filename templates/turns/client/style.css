@@ -1,0 +1,8 @@
+main { height: 100%; display: grid; place-content: center; gap: 22px; padding: 16px; text-align: center; }
+p { font-size: 1.2rem; font-weight: 500; }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(88vw, 62vh, 420px); }
+.board button { aspect-ratio: 1; border-radius: 20px; border: 1px solid var(--line); background: var(--panel); }
+.board button.win { background: var(--panel-2); box-shadow: inset 0 0 0 2px var(--accent); }
+.board svg { display: block; width: 100%; animation: pop .16s ease-out; }
+@keyframes pop { from { transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) { .board svg { animation: none; } }

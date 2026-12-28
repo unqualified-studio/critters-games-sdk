@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'bun:test';
+import { Match } from '../src/engine/match.ts';
+import { defineRobot, int, num, rules, shape } from '../src/index.ts';
+import { type Manifest, parseManifest } from '../src/manifest.ts';
+import type { Player } from '../src/types.ts';
+
+const manifest = (over: Record<string, unknown> = {}): Manifest => parseManifest({
+  id: 'demo', version: '1.0.0', sdk: 1, title: 'Т', rules: 'П', players: { min: 2, max: 4 }, mode: 'turns', color: '#112233',
+  metrics: { hits: { title: 'Попадания', type: 'share' } }, ...over,
+}).manifest!;
+const people = (n: number, robots = 0): Player[] => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: '', color: i, robot: i >= n - robots }));
+
+type S = { n: Record<string, number>; turn: string; log: string[] };
+const { action, defineGame } = rules<S>();
+const game = defineGame({
+  start(ctx) {
+    ctx.timer(1000, 'p1');
+    return { n: Object.fromEntries(ctx.present.map((id) => [id, 0])), turn: 'p1', log: [] };
+  },
+  actions: {
+    add: action({ by: int(1, 5) }, (ctx, s, me, { by }) => {
+      s.n[me]! += by;
+      ctx.metric('hits', 1, me);
+      ctx.emit({ k: 'add', r: ctx.random() }, me);
+      if (s.n[me]! >= 10) ctx.finish();
+    }),
+    boom: action((ctx, s, me) => {
+      s.n[me] = 99;
+      ctx.emit('лишнее');
+      throw new Error('ой');
+    }),
+    keep: action((ctx, _s, me) => ctx.save(me, { best: ((ctx.saved(me) as any)?.best ?? 0) + 1 })),
+  },
+  timeout(ctx, s) {
+    s.log.push(`t${ctx.now}`);
+    ctx.timer(1000);
+  },
+  leave: (_c, s, id) => void s.log.push(`left ${id}`),
+  view: (s, me) => ({ mine: s.n[me], log: s.log }),
+  scores: (s) => s.n,
+});
+const start = (n = 2, over = {}, online = people(n).map((p) => p.id)) => Match.start(game, manifest(over), null, { players: people(n), seed: 1, online }, 1000);
+
+describe('ходы', () => {
+  it('применяются, лишние и неверные отбрасываются', () => {
+    const m = start();
+    m.action('p1', 'add', { by: 3, extra: 1 }, 1010);
+    for (const [who, name, p] of [['p1', 'add', { by: 9 }], ['p1', 'add', null], ['p9', 'add', { by: 1 }], ['p1', 'toString', {}], ['p1', '__proto__', {}]] as const) m.action(who, name, p, 1010);
+    expect(m.frame('p1').v).toEqual({ mine: 3, log: [] });
+    expect(m.take().events).toHaveLength(1);
+    expect(m.take()).toEqual({ dirty: false, events: [], errors: [], result: null });
+  });
+
+  it('ошибка в ходе откатывает его и не валит матч', () => {
+    const m = start();
+    m.action('p1', 'boom', {}, 1010);
+    expect(m.frame('p1').v).toEqual({ mine: 0, log: [] });
+    const out = m.take();
+    expect(out.errors[0]).toContain('ой');
+    expect(out.events).toEqual([]);
+    expect(() => { for (let i = 0; i < 30; i++) m.action('p1', 'boom', {}, 1010); }).toThrow('Слишком много ошибок');
+  });
+
+  it('конец, места, метрики и сохранения', () => {
+    const m = Match.start(game, manifest(), null, { players: people(3, 1), seed: 1, online: ['p1', 'p2'], saves: { p1: { best: 4 } } }, 0);
+    m.action('p1', 'keep', {}, 5);
+    m.action('p3', 'add', { by: 5 }, 5);
+    m.action('p2', 'add', { by: 5 }, 5);
+    m.action('p1', 'add', { by: 5 }, 6);
+    m.action('p1', 'add', { by: 5 }, 7);
+    const { result } = m.take();
+    expect(result).toMatchObject({ walkover: false, ms: 7, saves: { p1: { best: 5 } }, metrics: { hits: { n: 3, total: 3 } } });
+    expect(result!.standings.map((s) => [s.id, s.place])).toEqual([['p1', 1], ['p2', 2], ['p3', 2]]);
+    m.action('p2', 'add', { by: 5 }, 8);
+    expect(m.take().result).toBeNull();
+  });
+});
+
+describe('время', () => {
+  it('таймер игрока стоит, пока тот не на связи', () => {
+    const m = start();
+    expect(m.nextWake()).toBe(2000);
+    m.connect('p1', false, 1500);
+    m.tick(9000);
+    expect(m.frame('p1')).toMatchObject({ v: { log: [] }, timer: { held: true, left: 1000 } });
+    m.connect('p1', true, 9000);
+    m.tick(9999);
+    expect((m.frame('p1').v as any).log).toEqual([]);
+    m.tick(10_000);
+    expect((m.frame('p1').v as any).log).toHaveLength(1);
+  });
+
+  it('выход: игра продолжается, пока хватает людей', () => {
+    const m = start(3);
+    m.leave('p2', 1100);
+    expect((m.frame('p1').v as any).log).toEqual(['left p2']);
+    m.action('p3', 'add', { by: 1 }, 1100);
+    m.leave('p1', 1200);
+    expect(m.take().result).toMatchObject({ walkover: true, standings: [{ id: 'p3', place: 1, left: false }, { id: 'p1', place: 2, left: true }, { id: 'p2', place: 2, left: true }] });
+  });
+
+  it('продолжается из копии с теми же случайными числами и без потерянного времени', () => {
+    const m = start();
+    m.action('p1', 'add', { by: 2 }, 1400);
+    m.take();
+    const copy = Match.restore(game, manifest(), null, m.snapshot(), 500_000);
+    for (const p of ['p1', 'p2']) copy.connect(p, true, 500_000);
+    const r = [m, copy].map((x, i) => {
+      x.action('p2', 'add', { by: 1 }, i ? 500_100 : 1500);
+      return x.take().events[0];
+    });
+    expect(r[0]).toEqual(r[1]!);
+    copy.tick(500_999);
+    expect((copy.frame('p1').v as any).log).toEqual([]);
+    copy.tick(501_100);
+    expect((copy.frame('p1').v as any).log).toHaveLength(1);
+  });
+});
+
+describe('робот', () => {
+  it('думает заданное время и не начинает заново, пока key тот же', () => {
+    const robot = defineRobot<{ mine: number }>({ think: ({ mine }) => ({ act: 'add', payload: { by: 1 }, wait: 300, key: String(mine) }) });
+    const m = Match.start(game, manifest({ robot: true }), robot, { players: people(2, 1), seed: 1, online: ['p1'] }, 0);
+    m.action('p1', 'add', { by: 1 }, 200);
+    m.tick(299);
+    expect(m.frame('p2').scores.p2).toBe(0);
+    m.tick(300);
+    expect(m.frame('p2').scores.p2).toBe(1);
+    m.tick(900);
+    expect(m.frame('p2').scores.p2).toBe(3);
+  });
+});
+
+describe('realtime', () => {
+  type R = { x: Record<string, number> };
+  const rt = rules<R, { d: number }>().defineGame({
+    start: (ctx) => ({ x: Object.fromEntries(ctx.present.map((id) => [id, 0])) }),
+    input: shape({ d: num(-1, 1) }),
+    idle: () => ({ d: 0 }),
+    step(ctx, s, inputs) {
+      for (const [id, i] of Object.entries(inputs)) s.x[id]! += i.d;
+      if (s.x.p1! >= 50) ctx.finish();
+    },
+    view: (s) => s,
+    scores: (s) => s.x,
+  });
+  const make = () => Match.start(rt, manifest({ mode: 'realtime', hz: 50 }), null, { players: people(2), seed: 1, online: ['p1', 'p2'] }, 0);
+
+  it('считает шаги, подтверждает действия и повторяет последнее', () => {
+    const m = make();
+    m.input('p1', 1, [{ d: 1 }, { d: 1 }]);
+    m.input('p1', 1, [{ d: 1 }, { d: 1 }]);
+    m.input('p2', 1, [{ d: 5 }]);
+    for (let t = 20; t <= 100; t += 20) m.tick(t);
+    expect(m.frame('p1')).toMatchObject({ v: { x: { p1: 5, p2: 0 } }, ack: 2 });
+  });
+
+  it('стоит, пока кого-то нет, и не проматывает зависание рывком', () => {
+    const m = make();
+    m.input('p1', 1, [{ d: 1 }]);
+    m.tick(20);
+    m.connect('p2', false, 20);
+    m.tick(5000);
+    expect(m.frame('p1')).toMatchObject({ paused: true, scores: { p1: 1 } });
+    expect(m.nextWake()).toBeNull();
+    m.connect('p2', true, 5000);
+    for (let t = 5020; t <= 5980; t += 20) m.tick(t);
+    expect(m.frame('p1').scores.p1).toBe(1);
+    for (let t = 6000; t <= 6040; t += 20) m.tick(t);
+    expect(m.frame('p1').scores.p1).toBe(3);
+    m.tick(9000);
+    expect(m.frame('p1').scores.p1).toBe(4);
+  });
+});

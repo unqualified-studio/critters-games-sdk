@@ -1,0 +1,26 @@
+name: check
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun cli/index.ts pack templates/turns
+      - run: bun cli/index.ts pack templates/realtime
+      # Новая игра в чистой папке
+      - run: |
+          bun pm pack --destination /tmp
+          cd "$(mktemp -d)"
+          bun "$GITHUB_WORKSPACE/cli/index.ts" new demo-game --sdk file:/tmp/critters-sdk-0.1.0.tgz
+          cd demo-game && bun install && bun run typecheck && bun run check

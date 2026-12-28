@@ -1,0 +1,383 @@
+import type { Manifest } from '../manifest.ts';
+import type { Ctx, Frame, GameDefinition, MatchResult, Player, RobotDefinition, RobotTools, Standing } from '../types.ts';
+
+/** Дольше матч не длится: платформа закончит его по текущему счёту. */
+export const MATCH_LIMIT_MS = 60 * 60_000;
+/** Сервер подвис: лучше пропустить время, чем проматывать физику рывком. */
+const CATCH_UP_MS = 250;
+const RESUME_MS = 1_000;
+const MAX_QUEUE = 8;
+const SAVE_BYTES = 4_096;
+const MAX_ERRORS = 20;
+
+type Timer = { at: number; total: number; player: string | null };
+type Saved = {
+  clock: number;
+  rng: number;
+  players: Player[];
+  present: string[];
+  timer: Timer | null;
+  state: any;
+  inputs: Record<string, unknown>;
+  metrics: MatchResult['metrics'];
+  saves: Record<string, unknown>;
+  changed: string[];
+};
+
+export type MatchStart = { players: Player[]; seed: number; /** Кто на связи с первой секунды. */ online: string[]; saves?: Record<string, unknown>; /** realtime: сколько мс ждать перед стартом, пока откроются экраны. */ warmup?: number };
+/** Столько ждут платформа и симулятор. */
+export const WARMUP_MS = 1_500;
+export type MatchOutput = {
+  /** Экраны пора обновить. */
+  dirty: boolean;
+  events: { to: string[] | null; e: unknown }[];
+  errors: string[];
+  result: MatchResult | null;
+};
+
+/**
+ * Один матч. Про сеть ничего не знает: снаружи приходят ходы и время, обратно - кадры, события и итог.
+ * Время всегда передают снаружи, поэтому матч можно промотать в тестах и продолжить на другом сервере.
+ */
+export class Match {
+  private def: GameDefinition;
+  private info: Manifest;
+  private robot: RobotDefinition | null;
+  private s: Saved;
+  private wall: number;
+  private online: Set<string>;
+  private behind = 0;
+  private hold = 0;
+  private steps = 0;
+  private dirty = true;
+  private events: MatchOutput['events'] = [];
+  private errors: string[] = [];
+  private failures = 0;
+  private result: MatchResult | null = null;
+  private delivered = false;
+  private thoughts = new Map<string, { key: string; at: number; act: string; payload: unknown }>();
+  private memory = new Map<string, Record<string, any>>();
+  private queues = new Map<string, { seq: number; value: unknown }[]>();
+  private received = new Map<string, number>();
+  private acks = new Map<string, number>();
+  private ctx: Ctx;
+
+  private constructor(def: GameDefinition, info: Manifest, robot: RobotDefinition | null, saved: Saved, online: string[], wall: number) {
+    this.def = def;
+    this.info = info;
+    this.robot = robot;
+    this.s = saved;
+    this.wall = wall;
+    this.online = new Set(online);
+    this.ctx = this.makeCtx();
+  }
+
+  static start(def: GameDefinition, info: Manifest, robot: RobotDefinition | null, init: MatchStart, wall: number): Match {
+    const m = new Match(def, info, robot, {
+      clock: 0, rng: init.seed >>> 0, players: init.players, present: init.players.map((p) => p.id), timer: null,
+      state: null, inputs: {}, metrics: {}, saves: init.saves ?? {}, changed: [],
+    }, init.online, wall);
+    m.s.state = def.start(m.ctx);
+    if (info.mode === 'realtime') m.hold = init.warmup ?? 0;
+    m.think();
+    return m;
+  }
+
+  /** Продолжает матч из snapshot(). Все люди считаются не на связи, пока не подключатся. */
+  static restore(def: GameDefinition, info: Manifest, robot: RobotDefinition | null, snapshot: string, wall: number): Match {
+    const m = new Match(def, info, robot, JSON.parse(snapshot) as Saved, [], wall);
+    m.think();
+    return m;
+  }
+
+  get over() {
+    return this.result !== null;
+  }
+
+  get players(): readonly Player[] {
+    return this.s.players;
+  }
+
+  snapshot(): string {
+    return JSON.stringify(this.s);
+  }
+
+  action(player: string, name: unknown, payload: unknown, wall: number) {
+    this.tick(wall);
+    const a = typeof name === 'string' && Object.hasOwn(this.def.actions ?? {}, name) ? this.def.actions![name]! : null;
+    if (this.over || !a || !this.s.present.includes(player)) return;
+    const p = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
+    const clean: Record<string, unknown> = {};
+    for (const [key, ok] of Object.entries(a.shape)) {
+      if (!Object.hasOwn(p, key) || !ok(p[key])) return;
+      clean[key] = p[key];
+    }
+    // Ошибка в ходе не должна испортить матч: возвращаем всё, как было до него.
+    const before = JSON.stringify(this.s);
+    const events = this.events.length;
+    try {
+      a.run(this.ctx, this.s.state, player, clean);
+      this.changed();
+    } catch (err) {
+      this.s = JSON.parse(before);
+      this.events.length = events;
+      this.errors.push(`Ход ${name}: ${(err as Error).stack ?? err}`);
+      if (++this.failures > MAX_ERRORS) throw new Error(`Слишком много ошибок в ходах. Последняя: ${(err as Error).message}`);
+    }
+  }
+
+  /** realtime: действия экрана по шагам, начиная с номера seq. */
+  input(player: string, seq: unknown, values: unknown) {
+    if (this.over || !this.s.present.includes(player) || !Number.isSafeInteger(seq) || !Array.isArray(values) || values.length > 60) return;
+    if (this.paused || !this.def.input || !values.every(this.def.input)) return;
+    const queue = this.queues.get(player) ?? [];
+    this.queues.set(player, queue);
+    for (const [i, value] of values.entries()) {
+      const n = (seq as number) + i;
+      if (n <= (this.received.get(player) ?? 0)) continue;
+      this.received.set(player, n);
+      queue.push({ seq: n, value });
+    }
+  }
+
+  connect(player: string, on: boolean, wall: number) {
+    this.tick(wall);
+    if (this.over || !this.s.present.includes(player)) return;
+    if (on) {
+      // После перезагрузки экран снова считает шаги с единицы.
+      this.queues.delete(player);
+      this.received.delete(player);
+      this.acks.delete(player);
+    }
+    if (on === this.online.has(player)) return;
+    if (on) this.online.add(player);
+    else this.online.delete(player);
+    const t = this.s.timer;
+    // Вернулся к своему ходу: даём подумать заново.
+    if (on && t?.player === player) t.at = this.s.clock + t.total;
+    if (on && this.info.mode === 'realtime' && !this.paused) this.hold = RESUME_MS;
+    this.dirty = true;
+  }
+
+  leave(player: string, wall: number) {
+    this.tick(wall);
+    const i = this.s.present.indexOf(player);
+    if (this.over || i < 0) return;
+    this.s.present.splice(i, 1);
+    this.online.delete(player);
+    this.thoughts.delete(player);
+    const people = this.s.players.some((p) => !p.robot && this.s.present.includes(p.id));
+    if (!people || this.s.present.length < this.info.players.keep) return this.finish(true);
+    this.def.leave?.(this.ctx, this.s.state, player);
+    this.changed();
+  }
+
+  /** Доводит матч до момента wall. */
+  tick(wall: number) {
+    const passed = Math.max(0, wall - this.wall);
+    this.wall = Math.max(wall, this.wall);
+    if (this.over) return;
+    if (this.info.mode === 'realtime') this.run(passed);
+    else {
+      const until = this.s.clock + passed;
+      this.alarms(until);
+      this.s.clock = until;
+    }
+    if (!this.over && this.s.clock >= MATCH_LIMIT_MS) this.finish(false);
+  }
+
+  /** Когда снова вызвать tick, или null, если без новых ходов ничего не случится. */
+  nextWake(): number | null {
+    if (this.over) return null;
+    if (this.info.mode === 'realtime') return this.paused ? null : this.wall + Math.max(0, 1000 / this.info.hz - this.behind);
+    const t = this.s.timer;
+    const at = Math.min(MATCH_LIMIT_MS, t && !this.held(t) ? t.at : Infinity, ...[...this.thoughts.values()].map((x) => x.at));
+    return this.wall + Math.max(0, at - this.s.clock);
+  }
+
+  frame(player: string): Frame {
+    const t = this.s.timer;
+    const base: Frame = {
+      v: this.def.view(this.s.state, player),
+      scores: this.def.scores(this.s.state),
+      timer: t && { left: this.held(t) ? t.total : Math.max(0, t.at - this.s.clock), total: t.total, player: t.player, held: this.held(t) },
+      paused: this.paused,
+      hold: Math.round(this.hold),
+      out: this.s.players.filter((p) => !this.s.present.includes(p.id)).map((p) => p.id),
+    };
+    if (this.info.mode === 'realtime') Object.assign(base, { ack: this.acks.get(player) ?? 0, inputs: this.s.inputs });
+    return base;
+  }
+
+  /** Забирает всё, что накопилось с прошлого раза. */
+  take(): MatchOutput {
+    const out: MatchOutput = { dirty: this.dirty, events: this.events, errors: this.errors, result: this.delivered ? null : this.result };
+    this.dirty = false;
+    this.events = [];
+    this.errors = [];
+    this.delivered ||= this.over;
+    return out;
+  }
+
+  private get paused() {
+    return this.info.mode === 'realtime' && this.s.players.some((p) => !p.robot && this.s.present.includes(p.id) && !this.online.has(p.id));
+  }
+
+  private held(t: Timer) {
+    return t.player !== null && !this.online.has(t.player) && !this.s.players.find((p) => p.id === t.player)?.robot;
+  }
+
+  private changed() {
+    this.dirty = true;
+    this.think();
+  }
+
+  /** По одному отрабатываем таймер и задуманные роботами ходы в том порядке, в каком они наступили. */
+  private alarms(until: number) {
+    while (!this.over) {
+      const t = this.s.timer;
+      const timerAt = t && !this.held(t) ? t.at : Infinity;
+      const next = [...this.thoughts].sort((a, b) => a[1].at - b[1].at)[0];
+      const at = Math.min(timerAt, next?.[1].at ?? Infinity);
+      if (at > until) return;
+      // Каждый случается в свой момент, даже если матч проматывают большими шагами.
+      this.s.clock = Math.max(this.s.clock, at);
+      if (next && next[1].at <= timerAt) {
+        this.thoughts.delete(next[0]);
+        this.action(next[0], next[1].act, next[1].payload, this.wall);
+      } else {
+        this.s.timer = null;
+        this.def.timeout?.(this.ctx, this.s.state);
+        this.changed();
+      }
+    }
+  }
+
+  private run(passed: number) {
+    if (this.paused) {
+      this.behind = 0;
+      return;
+    }
+    const dt = 1000 / this.info.hz;
+    this.behind = passed > CATCH_UP_MS ? dt : this.behind + passed;
+    // Допуск нужен из-за дробного шага: 1000 / 60 не складывается ровно.
+    while (this.behind >= dt - 0.01 && !this.over && !this.paused) {
+      this.behind = Math.max(0, this.behind - dt);
+      if (this.hold > 0) {
+        this.hold = Math.max(0, this.hold - dt);
+        if (this.hold === 0) this.dirty = true;
+        continue;
+      }
+      this.s.clock += dt;
+      const inputs: Record<string, unknown> = {};
+      for (const id of this.s.present) inputs[id] = this.nextInput(id);
+      this.s.inputs = inputs;
+      this.def.step!(this.ctx, this.s.state, inputs);
+      const t = this.s.timer;
+      if (!this.over && t && !this.held(t) && t.at <= this.s.clock) {
+        this.s.timer = null;
+        this.def.timeout?.(this.ctx, this.s.state);
+      }
+      if (++this.steps % 2 === 0) this.dirty = true;
+    }
+  }
+
+  private nextInput(id: string): unknown {
+    const player = this.s.players.find((p) => p.id === id)!;
+    if (player.robot && this.robot?.steer) return this.robot.steer(this.def.view(this.s.state, id), id, this.tools(id));
+    const queue = this.queues.get(id);
+    if (queue && queue.length > MAX_QUEUE) queue.splice(0, queue.length - 2);
+    const next = queue?.shift();
+    if (!next) return this.s.inputs[id] ?? this.def.idle!(this.s.state, id);
+    this.acks.set(id, next.seq);
+    return next.value;
+  }
+
+  private think() {
+    if (this.over || !this.robot?.think || this.info.mode === 'realtime') return;
+    for (const p of this.s.players) {
+      if (!p.robot || !this.s.present.includes(p.id)) continue;
+      const t = this.robot.think(this.def.view(this.s.state, p.id), p.id, this.tools(p.id));
+      const old = this.thoughts.get(p.id);
+      if (!t) this.thoughts.delete(p.id);
+      else if (!old || t.key === undefined || t.key !== old.key) {
+        this.thoughts.set(p.id, { key: t.key ?? '', at: this.s.clock + Math.max(0, t.wait), act: t.act, payload: t.payload ?? {} });
+      }
+    }
+  }
+
+  private tools(id: string): RobotTools {
+    let memory = this.memory.get(id);
+    if (!memory) this.memory.set(id, (memory = {}));
+    return { random: () => this.ctx.random(), now: this.s.clock, memory };
+  }
+
+  private finish(walkover: boolean) {
+    const scores = this.def.scores(this.s.state);
+    const rows = this.s.players.map((p) => ({ id: p.id, score: Number(scores[p.id]) || 0, left: !this.s.present.includes(p.id) }));
+    const rank = (part: typeof rows, after: number): Standing[] =>
+      part.sort((a, b) => b.score - a.score).map((r) => ({ ...r, place: after + 1 + part.filter((o) => o.score > r.score).length }));
+    const stayed = rank(rows.filter((r) => !r.left), 0);
+    this.result = {
+      standings: [...stayed, ...rank(rows.filter((r) => r.left), stayed.length)],
+      walkover,
+      ms: Math.round(this.s.clock),
+      metrics: this.s.metrics,
+      saves: Object.fromEntries(this.s.changed.map((id) => [id, this.s.saves[id]])),
+    };
+    this.s.timer = null;
+    this.thoughts.clear();
+    this.dirty = true;
+  }
+
+  private makeCtx(): Ctx {
+    const match = this;
+    const known = (id: string) => {
+      const p = match.s.players.find((x) => x.id === id);
+      if (!p) throw new Error(`Нет игрока ${id}`);
+      return p;
+    };
+    return {
+      get players() { return match.s.players; },
+      get present() { return match.s.present; },
+      get now() { return match.s.clock; },
+      random() {
+        // mulberry32: одно число состояния, которое легко сохранить.
+        let t = (match.s.rng = (match.s.rng + 0x6d2b79f5) >>> 0);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      },
+      shuffle<T>(from: readonly T[]): T[] {
+        const a = [...from];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(this.random() * (i + 1));
+          [a[i], a[j]] = [a[j]!, a[i]!];
+        }
+        return a;
+      },
+      timer(ms, player) {
+        if (!(ms > 0)) throw new Error('Таймер должен быть больше нуля');
+        if (player !== undefined) known(player);
+        match.s.timer = { at: match.s.clock + ms, total: ms, player: player ?? null };
+      },
+      stopTimer() { match.s.timer = null; },
+      emit(e, to) { match.events.push({ to: to === undefined ? null : typeof to === 'string' ? [to] : [...to], e }); },
+      metric(name, value = 1, player) {
+        if (!Object.hasOwn(match.info.metrics, name)) throw new Error(`Метрики ${name} нет в game.json`);
+        if (!Number.isFinite(value) || (player !== undefined && known(player).robot)) return;
+        const m = (match.s.metrics[name] ??= { n: 0, total: 0 });
+        m.n++;
+        m.total += value;
+      },
+      saved: (player) => match.s.saves[known(player).id] ?? null,
+      save(player, data) {
+        if (known(player).robot) return;
+        if (JSON.stringify(data).length > SAVE_BYTES) throw new Error('Об игроке можно запомнить не больше 4 КБ');
+        match.s.saves[player] = data;
+        if (!match.s.changed.includes(player)) match.s.changed.push(player);
+      },
+      finish() { if (!match.over) match.finish(false); },
+    };
+  }
+}
