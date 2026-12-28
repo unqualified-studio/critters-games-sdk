@@ -1,0 +1,37 @@
+#root { position: relative; touch-action: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; mask-image: linear-gradient(transparent, #000 56px); }
+.over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.over > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.tag { padding: 1px 9px 2px; border-radius: 99px; background: var(--lime); color: var(--dark); font-size: .8rem; font-weight: 750; }
+.over > b { font-weight: 900; letter-spacing: .02em; -webkit-text-stroke: 6px #191a1f; paint-order: stroke fill; animation: pop .7s ease-out both; }
+@keyframes pop {
+  0% { transform: translate(-50%, -50%) rotate(var(--tilt)) scale(.3); }
+  25% { transform: translate(-50%, -70%) rotate(var(--tilt)) scale(1.2); opacity: 1; }
+  100% { transform: translate(-50%, -150%) rotate(var(--tilt)) scale(.95); opacity: 0; }
+}
+.banner { position: absolute; left: 50%; top: 8px; width: max-content; max-width: calc(100% - 24px); padding: 9px 20px 10px; border-radius: 99px; background: var(--ink); color: var(--dark); font-size: 1.1rem; font-weight: 800; text-align: center; text-wrap: balance; transform: translate(-50%, -10px) scale(.92); opacity: 0; transition: transform .22s, opacity .22s; pointer-events: none; }
+.banner.on { transform: translate(-50%, 0); opacity: 1; }
+
+.controls { position: absolute; inset: auto 0 0; height: 176px; display: grid; grid-template-columns: 1fr auto; pointer-events: none; transition: opacity .2s; }
+.controls.off { opacity: .4; }
+/* Джойстик ловит палец и выше кнопок: туда часто промахиваются. */
+.stick { position: relative; margin-top: -120px; pointer-events: auto; touch-action: none; }
+.stick i, .stick b, .stick span { position: absolute; left: 50%; bottom: 78px; transform: translate(-50%, 50%); border-radius: 50%; pointer-events: none; }
+.stick i { width: 112px; height: 112px; background: rgb(255 255 255 / .1); border: 3px solid rgb(255 255 255 / .22); }
+.stick b { width: 52px; height: 52px; background: #fff; box-shadow: 0 3px 0 #a9aec2; }
+.stick span { bottom: 10px; font-size: .85rem; font-weight: 650; color: var(--muted); }
+.stick.on span { opacity: 0; }
+.spin { display: grid; grid-template-columns: auto auto; gap: 8px 12px; align-content: end; padding: 0 16px 24px 0; pointer-events: auto; touch-action: none; }
+.spin button { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; background: var(--lime); color: var(--dark); box-shadow: 0 5px 0 #86a81c; touch-action: none; transition: transform .06s, box-shadow .06s; }
+.spin button.on { transform: translateY(4px); box-shadow: 0 1px 0 #86a81c; }
+.spin svg { width: 46px; height: 46px; pointer-events: none; }
+.head { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; font-size: .85rem; font-weight: 650; color: var(--muted); }
+.head i { flex: 1; height: 9px; border-radius: 9px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.head b { display: block; height: 100%; border-radius: 9px; background: #ffd93b; transform-origin: 0 50%; scale: 0 1; }
+.head.bad { color: #ff8a80; }
+.head.bad b { background: #ff4f4a; }
+@media (max-width: 350px) { .spin { gap: 8px; padding-right: 10px; } .spin button { width: 72px; height: 72px; } }
+@media (max-height: 420px) { .controls { height: 128px; } .stick i { width: 88px; height: 88px; } .stick i, .stick b { bottom: 62px; } .stick span { display: none; } .spin { padding-bottom: 14px; } .spin button { width: 72px; height: 72px; } }
+@media (prefers-reduced-motion: reduce) { .over > b { animation-name: fade; transform: translate(-50%, -60%); } @keyframes fade { to { opacity: 0; } } }
+/* На широком экране край сцены виден, поэтому растворяем и бока. */
+@media (min-width: 440px) { canvas { mask-image: linear-gradient(transparent, #000 56px), linear-gradient(90deg, transparent, #000 40px calc(100% - 40px), transparent); mask-composite: intersect; } }

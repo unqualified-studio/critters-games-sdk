@@ -24,8 +24,20 @@ let match: Match | null = null;
 let view: MatchView | null = null;
 let timer = 0;
 
-const players: ScreenPlayer[] = Array.from({ length: manifest.robot ? Math.max(2, manifest.players.min) : 1 }, (_, i) =>
+/** Вы и роботы. */
+const seats = (total: number): ScreenPlayer[] => Array.from({ length: total }, (_, i) =>
   ({ id: `p${i + 1}`, name: i === 0 ? 'Вы' : i === 1 ? 'Робот' : `Робот ${i}`, color: i, robot: i > 0, avatar: critterUrl(i), online: true }));
+const least = manifest.robot ? Math.max(2, manifest.players.min) : 1;
+let players = seats(least);
+
+// Если игра на компанию, соперников можно выбрать.
+if (manifest.robot && manifest.players.max > least) {
+  const box = document.createElement('fieldset');
+  box.className = 'foes';
+  box.innerHTML = `<legend>Сколько соперников</legend>${Array.from({ length: manifest.players.max - least + 1 }, (_, i) => `<label><input type="radio" name="foes" value="${least + i}"${i ? '' : ' checked'}><span>${least + i - 1}</span></label>`).join('')}`;
+  box.onchange = (e) => (players = seats(Number((e.target as HTMLInputElement).value)));
+  $('play').before(box);
+}
 
 function home() {
   clearTimeout(timer);
@@ -42,6 +54,7 @@ function play(copy?: string) {
   $('match').hidden = false;
   if (copy) {
     match = Match.restore(game, manifest, robot, copy, now());
+    players = seats(match.players.length);
     match.connect(ME, true, now());
   } else match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
   view = mountMatch($('match'), {

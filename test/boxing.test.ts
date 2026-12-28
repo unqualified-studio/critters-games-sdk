@@ -1,0 +1,96 @@
+import { expect, test } from 'bun:test';
+import { join } from 'node:path';
+import game from '../examples/rubber-boxing/server/index.ts';
+import robot from '../examples/rubber-boxing/server/robot.ts';
+import { type Hit, IDLE, type Input, type Ring, placeBoxers, step } from '../examples/rubber-boxing/shared/sim.ts';
+import { Match } from '../src/engine/match.ts';
+import { parseManifest } from '../src/manifest.ts';
+
+const { manifest } = parseManifest(await Bun.file(join(import.meta.dir, '../examples/rubber-boxing/game.json')).json());
+const run = (s: Ring, inputs: Record<string, Input>, seconds: number, each?: () => void) => {
+  const out: Hit[] = [];
+  for (let i = 0; i < seconds * 60; i++) { out.push(...step(s, inputs)); each?.(); }
+  return out;
+};
+const spin: Input = { x: 0, z: 0, s: 1 };
+const start = (n: number, robots = n - 1) => Match.start(game, manifest!, robot, { players: Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: '', color: i, robot: i >= n - robots })), online: ['p1', 'p2'], seed: 3 }, 0);
+
+test('перчатки лежат на полу, а от раскрутки взлетают и летят дальше по инерции', () => {
+  const s = placeBoxers(['a', 'b']), a = s.b.a!;
+  run(s, {}, 1);
+  expect(Math.max(...a.g.map((g) => g.y))).toBeLessThan(0.35);
+  let top = 0;
+  run(s, { a: spin }, 2, () => (top = Math.max(top, a.g[0].y)));
+  expect(top).toBeGreaterThan(0.8);
+  run(s, {}, 0.1);
+  expect(Math.hypot(a.g[0].vx, a.g[0].vz)).toBeGreaterThan(8);
+});
+
+test('кто долго крутится, падает сам, а потом встаёт', () => {
+  const s = placeBoxers(['a', 'b']);
+  s.b.b!.x = 3.4;
+  s.b.a!.x = -3.4;
+  expect(run(s, { a: spin }, 9)).toContainEqual({ k: 'fall', who: 'a', self: true });
+  run(s, {}, 4);
+  expect(s.b.a!.down).toBe(0);
+  expect(s.b.a!.falls).toBe(1);
+});
+
+test('удар шатает, а ослабевшие ноги держат хуже', () => {
+  const lean = (calm: number) => {
+    const s = placeBoxers(['a', 'b']), { a, b } = s.b as Record<'a' | 'b', Ring['b'][string]>;
+    b.calm = calm;
+    Object.assign(a.g[1], { x: b.x - 1.2, y: 1.2, z: b.z, vx: 14, vy: 0, vz: 0 });
+    Object.assign(a, { x: b.x - 2 });
+    let most = 0;
+    const hits = run(s, {}, 0.6, () => (most = Math.max(most, Math.hypot(b.lx, b.lz))));
+    expect(hits.some((h) => h.k === 'hit' && h.by === 'a' && h.to === 'b')).toBe(true);
+    return most;
+  };
+  expect(lean(0)).toBeGreaterThan(0.1);
+  expect(lean(20)).toBeGreaterThan(lean(0) * 1.6);
+});
+
+test('телефон и сервер считают бой одинаково', () => {
+  const s = placeBoxers(['a', 'b', 'c']), inputs = { a: spin, b: { x: -1, z: 0, s: -1 }, c: { x: 0.4, z: 0.6, s: 0 } };
+  run(s, inputs, 2);
+  const copy = structuredClone(s);
+  run(s, inputs, 3);
+  run(copy, inputs, 3);
+  expect(copy).toEqual(s);
+  expect(JSON.stringify(s)).not.toContain('null');
+});
+
+test('при ничьей добавляется время, но не бесконечно', () => {
+  const m = start(2, 0);
+  let now = 0, extra = 0, over = 0;
+  for (; !m.over && now < 200_000; now += 1000 / 60) {
+    m.tick(now);
+    for (const { e } of m.take().events as { e: { k: string } }[]) if (e.k === 'extra') extra++;
+    if (!over && m.over) over = now;
+  }
+  expect(extra).toBe(3);
+  expect(m.over).toBe(true);
+  expect(over).toBeWithin(120_000, 126_000);
+});
+
+test('четверо дерутся до победы, лишнего в обновлении нет', () => {
+  const m = start(4);
+  expect(JSON.stringify(m.frame('p1')).length).toBeLessThan(2_500);
+  let result = null as ReturnType<Match['take']>['result'] | null, falls = 0;
+  for (let now = 0; !result && now < 200_000; now += 1000 / 60) {
+    m.tick(now);
+    const out = m.take();
+    expect(out.errors).toEqual([]);
+    falls += (out.events as { e: Hit }[]).filter(({ e }) => e.k === 'fall').length;
+    result = out.result;
+  }
+  expect(falls).toBeGreaterThan(4);
+  expect(result!.standings).toHaveLength(4);
+  expect(result!.standings[0]!.score).toBeGreaterThanOrEqual(result!.standings[3]!.score);
+});
+
+test('ход с мусором не проходит', () => {
+  for (const bad of [{ x: 5, z: 0, s: 0 }, { x: 0, z: 0 }, { x: Number.NaN, z: 0, s: 0 }, null, 'a']) expect(game.input!(bad)).toBeFalsy();
+  expect(game.input!({ ...IDLE })).toBe(true);
+});
