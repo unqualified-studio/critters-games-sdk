@@ -40,7 +40,7 @@ export const CSS = `
 .crt-veil { position: absolute; left: 50%; top: 40%; translate: -50% -50%; width: max-content; max-width: 82%; margin: 0; padding: 12px 20px; border-radius: 18px; background: #191a1f; font-weight: 750; font-size: 1.05rem; line-height: 1.3; text-align: center; animation: crt-pop .25s ease-out; }
 .crt-count { position: absolute; left: 50%; top: 32%; translate: -50% -50%; font-size: 7rem; font-weight: 750; line-height: 1; -webkit-text-stroke: 14px #191a1f; paint-order: stroke fill; pointer-events: none; animation: crt-slam .4s ease-out; }
 /* Игра на весь экран: шапка парит над ней отдельными плашками и пропускает касания. */
-.crt-over { position: relative; gap: 6px; padding: 0; }
+.crt-over { position: relative; isolation: isolate; gap: 6px; padding: 0; }
 .crt-over .crt-field { position: absolute; inset: 0; margin: 0; }
 .crt-over .crt-head, .crt-over .crt-heads, .crt-over .crt-status { position: relative; z-index: 1; pointer-events: none; }
 .crt-over .crt-head { gap: 7px; min-height: 0; padding: 8px 10px 0; }
