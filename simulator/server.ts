@@ -165,7 +165,7 @@ export async function simulate(dir: string, port: number) {
       const { pathname, origin } = new URL(req.url);
       if (pathname === '/ws') return srv.upgrade(req) ? undefined : new Response(null, { status: 400 });
       if (pathname === '/') return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-      if (pathname === '/page.css') return new Response(Bun.file(join(import.meta.dir, 'page.css')));
+      if (/^\/(look|page)\.css$/.test(pathname)) return new Response(Bun.file(join(import.meta.dir, pathname)));
       if (/^\/fonts\/(cyrillic|latin)\.woff2$/.test(pathname)) return new Response(Bun.file(join(import.meta.dir, pathname)), { headers: { 'cache-control': 'max-age=86400' } });
       if (pathname === '/page.js') return new Response(js, { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
       if (pathname === '/game' && built) return new Response(built.client, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': gameCsp(origin), 'cache-control': 'no-store' } });

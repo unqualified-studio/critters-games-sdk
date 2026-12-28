@@ -1,0 +1,13 @@
+/* Одна игра на весь экран. На широком экране - колонка размером с телефон. */
+body { height: 100dvh; display: grid; place-items: center; overflow: hidden; color: #fff; background: linear-gradient(#262c47, #171a26 42%, var(--bg)) fixed; }
+#home, #match { position: relative; width: 100%; max-width: 460px; height: 100%; max-height: 860px; }
+#match { overflow: hidden; }
+#home { display: flex; flex-direction: column; justify-content: safe center; gap: 18px; padding: 16px 20px; overflow: auto; text-align: center; }
+.card { width: min(100%, 50dvh); margin: 0 auto; padding-bottom: 20px; border-radius: 34px; background: linear-gradient(transparent 40%, var(--game) 40%); animation: pop .4s ease-out; }
+.card img { width: 100%; margin-bottom: 14px; }
+.card h1 { font-size: 2rem; font-weight: 750; line-height: 1.1; }
+.card p { margin-top: 6px; padding: 0 12px; font-size: 1.05rem; text-wrap: balance; }
+.rules { font-size: 1.02rem; line-height: 1.5; text-wrap: pretty; }
+.note { color: var(--muted); font-size: .88rem; }
+#home .btn { flex: none; min-height: 58px; font-size: 1.15rem; }
+.done .btn + .btn { margin-top: -8px; }

@@ -11,6 +11,7 @@ const HELP = `critters - инструменты для игр Critters
   critters dev [папка] [--port N]    симулятор платформы: телефоны, робот, задержка, обрывы
   critters check [папка]             проверить игру, как это сделает платформа
   critters pack [папка]              проверить и собрать архив для платформы
+  critters demo [папка]              собрать страницу, где можно сыграть с роботом без сервера
   critters publish [папка]           собрать и отправить черновик на платформу
                                      (адрес в CRITTERS_URL, ключ в CRITTERS_TOKEN)
   critters mcp [папка с играми]      MCP-сервер: Claude сам создаёт, проверяет и загружает игры`;
@@ -87,6 +88,11 @@ try {
     const file = join(dir, 'dist', `${manifest.id}-${manifest.version}.zip`);
     await Bun.write(file, zip);
     console.log(`\nАрхив: ${file} (${kb(zip.length)})`);
+  } else if (command === 'demo') {
+    const { buildDemo } = await import('../simulator/demo-build.ts');
+    const out = join(dir, 'dist', 'demo');
+    await buildDemo(await verified(), out);
+    console.log(`\nСтраница: ${out}`);
   } else if (command === 'publish') {
     const url = process.env.CRITTERS_URL?.replace(/\/+$/, '');
     const token = process.env.CRITTERS_TOKEN;
