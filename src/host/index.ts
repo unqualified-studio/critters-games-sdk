@@ -1,9 +1,10 @@
 import { PLAYER_COLORS } from '../critters.ts';
-import type { Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
+import type { Access, Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
+import { createDevices } from './devices.ts';
 import { CSS } from './style.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
-export type { Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
+export type { Access, Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
 export type MatchView = {
@@ -11,6 +12,8 @@ export type MatchView = {
   event(e: unknown): void;
   players(list: ScreenPlayer[]): void;
   online(on: boolean): void;
+  /** Приложение свернули, а страница об этом не узнала, как в Telegram. Микрофон и камера выключатся до возвращения. */
+  active(on: boolean): void;
   destroy(): void;
 };
 export type MatchOptions = {
@@ -22,6 +25,8 @@ export type MatchOptions = {
   me: string;
   players: ScreenPlayer[];
   fonts?: GameFont[];
+  /** access из game.json. Остального игра не получит, даже если попросит. */
+  access?: readonly Access[];
   send(m: MatchMessage): void;
   onExit(): void;
   onHaptic?(k: Haptic): void;
@@ -71,6 +76,8 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   iframe.title = o.title;
   iframe.setAttribute('sandbox', 'allow-scripts');
   iframe.referrerPolicy = 'no-referrer';
+  // Звук игры можно включить нажатием на платформе, а не только внутри окна.
+  iframe.allow = 'autoplay *';
   const veil = el('p', 'crt-veil', field);
   veil.setAttribute('role', 'status');
   const count = el('b', 'crt-count', field);
@@ -83,11 +90,13 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let timerAt = 0;
   let ticking = 0;
   let before: Record<string, number> = {};
-  const post = (m: ToGame) => port?.postMessage(m);
+  const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
+  const devices = createDevices({ field, title: o.title, allowed: o.access ?? [], post });
 
   function hello(e: MessageEvent) {
     if (e.source !== iframe.contentWindow || e.data !== 'critters:hello') return;
     port?.close();
+    devices.reset();
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = ({ data }: MessageEvent<FromGame>) => {
@@ -96,10 +105,11 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       else if (data?.t === 'haptic') o.onHaptic?.(data.k);
       else if (data?.t === 'exit') o.onExit();
       else if (data?.t === 'error') o.onError?.(String(data.m));
+      else if (data) devices.receive(data);
     };
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
-    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online });
+    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [] });
   }
   addEventListener('message', hello);
   iframe.src = o.src;
@@ -182,7 +192,9 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       post({ t: 'online', on });
       refresh();
     },
+    active: devices.active,
     destroy() {
+      devices.destroy();
       removeEventListener('message', hello);
       clearTimeout(ticking);
       port?.close();

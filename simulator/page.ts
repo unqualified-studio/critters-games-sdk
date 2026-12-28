@@ -54,7 +54,7 @@ function phone(p: ScreenPlayer, i: number, m: ToPage & { t: 'start' }) {
   $('phones').append(el);
   const mood = () => { face.innerHTML = critter(p.color, unit.online ? 'happy' : 'sleep'); };
   const open = () => mountMatch(screen, {
-    src: `/game?${m.run}`, title: m.manifest.title, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts,
+    src: `/game?${m.run}`, title: m.manifest.title, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts, access: m.manifest.access,
     send: (x) => unit.online && later(() => send({ ...x, id: p.id })),
     onExit: () => send({ t: 'leave', id: p.id }),
     onError: (text) => { console.error(text); fail(`Экран игры, ${p.name}:\n${text}`); },

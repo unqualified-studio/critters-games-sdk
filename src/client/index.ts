@@ -1,11 +1,14 @@
 /// <reference path="../assets.d.ts" />
+import { type Devices, createDevices } from './devices.ts';
 import type { Frame, FromGame, Haptic, ScreenPlayer, ToGame } from '../types.ts';
 
 export type { Frame, Haptic, ScreenPlayer } from '../types.ts';
+export { AccessError, type Camera, type Microphone, type MotionSensor } from './devices.ts';
+export type { Access, AccessReason, CameraOptions, MicrophoneOptions, Motion, Place } from '../types.ts';
 export { createPredictor, type Predictor } from './predictor.ts';
 export { type Mood, PLAYER_COLORS, critterUrl } from '../critters.ts';
 
-export type GameClient<V = any> = {
+export type GameClient<V = any> = Devices & {
   readonly me: ScreenPlayer;
   readonly players: readonly ScreenPlayer[];
   /** Последнее обновление. До первого кадра - null. */
@@ -39,7 +42,9 @@ export function connect<V = any>(): Promise<GameClient<V>> {
       const on = <T>(set: Set<T>) => (fn: T) => (set.add(fn), () => void set.delete(fn));
       const send = (m: FromGame) => port.postMessage(m);
       let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0;
+      const devices = createDevices(send);
       const client: GameClient<V> = {
+        ...devices.api,
         get me() { return players.find((p) => p.id === me)!; },
         get players() { return players; },
         get frame() { return frame; },
@@ -65,14 +70,16 @@ export function connect<V = any>(): Promise<GameClient<V>> {
           for (const fn of events) fn(data.e);
           return;
         }
+        if (devices.receive(data)) return;
         if (data.t === 'init') {
+          devices.allow(data.access);
           ({ me, players, online, hz } = data);
           for (const f of data.fonts) document.fonts.add(new FontFace('Critters', f.data, { weight: '100 900', unicodeRange: f.range }));
           if (data.frame) setFrame(data.frame as Frame<V>);
           ready(client);
         } else if (data.t === 'frame') setFrame(data.f as Frame<V>);
         else if (data.t === 'players') players = data.players;
-        else online = data.on;
+        else if (data.t === 'online') online = data.on;
         for (const fn of changes) fn();
       };
       const fail = (m: unknown) => send({ t: 'error', m: String(m).slice(0, 1000) });
