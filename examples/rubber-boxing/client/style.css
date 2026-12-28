@@ -12,8 +12,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .banner { position: absolute; left: 50%; top: 8px; width: max-content; max-width: calc(100% - 24px); padding: 9px 20px 10px; border-radius: 99px; background: var(--ink); color: var(--dark); font-size: 1.1rem; font-weight: 800; text-align: center; text-wrap: balance; transform: translate(-50%, -10px) scale(.92); opacity: 0; transition: transform .22s, opacity .22s; pointer-events: none; }
 .banner.on { transform: translate(-50%, 0); opacity: 1; }
 
-.controls { position: absolute; inset: auto 0 0; height: 176px; display: grid; grid-template-columns: 1fr auto; pointer-events: none; transition: opacity .2s; }
-.controls.off { opacity: .4; }
+.controls { position: absolute; inset: auto 0 0; height: 176px; display: grid; grid-template-columns: 1fr auto; pointer-events: none; }
+.controls::before { content: ''; position: absolute; inset: -34px 0 0; background: linear-gradient(transparent, rgb(15 16 22 / .82) 46px); }
+.controls > * { transition: opacity .2s; }
+.controls.off > * { opacity: .4; }
 /* Джойстик ловит палец и выше кнопок: туда часто промахиваются. */
 .stick { position: relative; margin-top: -120px; pointer-events: auto; touch-action: none; }
 .stick i, .stick b, .stick span { position: absolute; left: 50%; bottom: 78px; transform: translate(-50%, 50%); border-radius: 50%; pointer-events: none; }
@@ -21,7 +23,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .stick b { width: 52px; height: 52px; background: #fff; box-shadow: 0 3px 0 #a9aec2; }
 .stick span { bottom: 10px; font-size: .85rem; font-weight: 650; color: var(--muted); }
 .stick.on span { opacity: 0; }
-.spin { display: grid; grid-template-columns: auto auto; gap: 8px 12px; align-content: end; padding: 0 16px 24px 0; pointer-events: auto; touch-action: none; }
+.spin { position: relative; display: grid; grid-template-columns: auto auto; gap: 8px 12px; align-content: end; padding: 0 16px 24px 0; pointer-events: auto; touch-action: none; }
 .spin button { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; background: var(--lime); color: var(--dark); box-shadow: 0 5px 0 #86a81c; touch-action: none; transition: transform .06s, box-shadow .06s; }
 .spin button.on { transform: translateY(4px); box-shadow: 0 1px 0 #86a81c; }
 .spin svg { width: 46px; height: 46px; pointer-events: none; }

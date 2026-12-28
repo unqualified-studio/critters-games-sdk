@@ -1,37 +1,23 @@
-import { BufferAttribute, BufferGeometry, Mesh, type MeshStandardMaterial, Vector3 } from 'three';
+import { type Material, Vector3 } from 'three';
+import { Tube } from './tube.ts';
 
-const JOINTS = 11, SIDES = 8, THICK = 0.115;
-const along = new Vector3(), side = new Vector3(), up = new Vector3(), move = new Vector3();
+const JOINTS = 14, THICK = 0.085;
+const move = new Vector3();
 
 /**
  * Резиновая рука. Бой её не считает: между плечом и перчаткой болтается цепочка точек,
  * которая провисает, ложится на пол и хлещет следом за перчаткой.
  */
 export class Arm {
-  readonly mesh: Mesh;
-  private now = Array.from({ length: JOINTS }, () => new Vector3());
+  readonly tube: Tube;
   private was = Array.from({ length: JOINTS }, () => new Vector3());
-  private spots = new BufferAttribute(new Float32Array(JOINTS * SIDES * 3), 3);
-  private normals = new BufferAttribute(new Float32Array(JOINTS * SIDES * 3), 3);
   private ready = false;
 
-  constructor(material: MeshStandardMaterial) {
-    const shape = new BufferGeometry(), index: number[] = [];
-    for (let i = 0; i < JOINTS - 1; i++) for (let j = 0; j < SIDES; j++) {
-      const a = i * SIDES + j, b = i * SIDES + ((j + 1) % SIDES);
-      index.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
-    }
-    shape.setIndex(index);
-    shape.setAttribute('position', this.spots);
-    shape.setAttribute('normal', this.normals);
-    this.mesh = new Mesh(shape, material);
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false;
-  }
+  constructor(material: Material) { this.tube = new Tube(JOINTS, 9, material); }
 
   /** length - длина расслабленной руки. steps - сколько шагов по 1/60 секунды прошло. */
   update(from: Vector3, to: Vector3, length: number, steps: number) {
-    const { now, was } = this, last = JOINTS - 1;
+    const now = this.tube.points, { was } = this, last = JOINTS - 1;
     if (!this.ready) {
       now.forEach((p, i) => was[i]!.copy(p.lerpVectors(from, to, i / last)));
       this.ready = true;
@@ -45,7 +31,7 @@ export class Arm {
         p.add(move);
         p.y -= 0.0055;
       }
-      for (let pass = 0; pass < 8; pass++) {
+      for (let pass = 0; pass < 9; pass++) {
         now[0]!.copy(from);
         now[last]!.copy(to);
         for (let i = 0; i < last; i++) {
@@ -62,21 +48,7 @@ export class Arm {
     now[0]!.copy(from);
     now[last]!.copy(to);
     // Растянутая резина тоньше.
-    const thick = THICK * Math.max(0.62, Math.min(1, Math.sqrt(length / (link * last))));
-    for (let i = 0; i < JOINTS; i++) {
-      along.subVectors(now[Math.min(last, i + 1)]!, now[Math.max(0, i - 1)]!).normalize();
-      side.set(-along.z, 0, along.x);
-      if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-      side.normalize();
-      up.crossVectors(side, along);
-      const p = now[i]!;
-      for (let j = 0; j < SIDES; j++) {
-        const a = (j / SIDES) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a), k = i * SIDES + j;
-        const x = side.x * c + up.x * n, y = side.y * c + up.y * n, z = side.z * c + up.z * n;
-        this.normals.setXYZ(k, x, y, z);
-        this.spots.setXYZ(k, p.x + x * thick, p.y + y * thick, p.z + z * thick);
-      }
-    }
-    this.spots.needsUpdate = this.normals.needsUpdate = true;
+    const thin = Math.max(0.6, Math.min(1, Math.sqrt(length / (link * last))));
+    this.tube.bend((i) => THICK * thin * (i === 0 ? 1.25 : 1));
   }
 }

@@ -3,22 +3,24 @@
  * Пол - плоскость x, z, высота - y. На экране x идёт вправо, z - к зрителю. Единица - примерно полметра.
  */
 export const DT = 1 / 60;
-export const BODY_R = 0.55;
+export const BODY_R = 0.46;
 export const GLOVE_R = 0.32;
-export const SHOULDER_Y = 1.1;
+export const SHOULDER_Y = 1.75;
+/** Рост: столько места занимает упавший. */
+export const TALL = 2.6;
 /** Длина руки, пока её не растянули. */
-export const ARM = 1.35;
+export const ARM = 1.8;
 
 const WALK = 3.3;
 const SPIN = 8.6;
 const GRAVITY = 16;
 /** Жёсткость резины и во сколько раз рука может растянуться. */
-const RUBBER = 220, RUBBER_DAMP = 5, MAX_STRETCH = 2.2;
+const RUBBER = 220, RUBBER_DAMP = 5, MAX_STRETCH = 1.75;
 /** Насколько охотно рука идёт за раскруткой. */
 const WHIRL = 9;
 /** Слабее этого перчатка только толкает. */
 const MIN_PUNCH = 5;
-const CEILING = 1.9;
+const CEILING = 2.8;
 
 export type Glove = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
 export type Boxer = {
@@ -53,7 +55,7 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 export const weak = (b: Boxer) => clamp((b.calm - 5) / 5, 0, 1);
 
 export function placeBoxers(ids: readonly string[]): Ring {
-  const half = ids.length > 2 ? 4.8 : 4.1;
+  const half = ids.length > 2 ? 5 : 4.3;
   const b: Ring['b'] = {};
   ids.forEach((id, i) => {
     // Вдвоём - лицом к лицу слева и справа, втроём и вчетвером - по углам.
@@ -66,8 +68,8 @@ export function placeBoxers(ids: readonly string[]): Ring {
 }
 
 export function shoulder(b: Boxer, side: number) {
-  const s = side ? 0.52 : -0.52, lying = b.down > 0;
-  return { x: b.x + Math.cos(b.a) * s + b.lx * 0.5, y: lying ? 0.4 : SHOULDER_Y, z: b.z - Math.sin(b.a) * s + b.lz * 0.5 };
+  const s = side ? 0.4 : -0.4, lying = b.down > 0, far = lying ? 1.7 : 0.9;
+  return { x: b.x + Math.cos(b.a) * s + b.lx * far, y: lying ? 0.3 : SHOULDER_Y, z: b.z - Math.sin(b.a) * s + b.lz * far };
 }
 
 /** Один шаг боя. Возвращает удары и падения. */
@@ -97,6 +99,8 @@ export function step(s: Ring, inputs: Record<string, Input>): Hit[] {
   return out;
 }
 
+const outside = (v: number, half: number) => Math.sign(v) * Math.max(0, Math.abs(v) - half);
+
 function fall(b: Boxer) {
   let lean = Math.hypot(b.lx, b.lz);
   // Голова закружилась, а наклона почти нет: падает туда, куда шёл.
@@ -119,6 +123,9 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
     b.vx -= b.vx * 3 * DT;
     b.vz -= b.vz * 3 * DT;
     b.w -= b.w * 4 * DT;
+    // Длинный: упал через канаты - сползает обратно на ринг.
+    b.x -= outside(b.x + b.lx * TALL, s.half) * 5 * DT;
+    b.z -= outside(b.z + b.lz * TALL, s.half) * 5 * DT;
     if (b.down <= 0) {
       b.down = b.lx = b.lz = b.ux = b.uz = 0;
       b.diz = 0.25;
@@ -164,7 +171,7 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
 
 /** Перчатка - груз на резинке: лежит на полу, а от раскрутки натягивает руку и взлетает. */
 function swing(b: Boxer, side: number) {
-  const g = b.g[side]!, from = shoulder(b, side), arm = side ? 0.52 : -0.52;
+  const g = b.g[side]!, from = shoulder(b, side), arm = side ? 0.4 : -0.4;
   let dx = g.x - from.x, dy = g.y - from.y, dz = g.z - from.z;
   const long = Math.hypot(dx, dy, dz) || 1;
   dx /= long; dy /= long; dz /= long;
@@ -204,7 +211,7 @@ function swing(b: Boxer, side: number) {
 
 function punch(s: Ring, by: string, g: Glove, to: string, b: Boxer, out: Hit[]) {
   const hitter = s.b[by]!;
-  if (b.down > 0 || b.safe > 0 || g.y < 0.5 || g.y > CEILING) return;
+  if (b.down > 0 || b.safe > 0 || g.y < 0.55 || g.y > CEILING) return;
   let nx = b.x - g.x, nz = b.z - g.z;
   const d = Math.hypot(nx, nz), reach = BODY_R + GLOVE_R;
   if (d >= reach || d === 0) return;

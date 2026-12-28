@@ -26,7 +26,9 @@ const spot = (name: string) => { const p = world.at(name); return { x: p.x, z: p
 
 let arena: Arena | null = null;
 try {
-  arena = new Arena(canvas, client.players.length > 2 ? 4.8 : 4.1);
+  // Надпись на борту рисуем нашим шрифтом, поэтому ждём его.
+  await document.fonts.load('900 74px Critters', 'Ё').catch(() => {});
+  arena = new Arena(canvas, client.players.length > 2 ? 5 : 4.3, client.players.map((p) => p.color));
 } catch {
   banner.textContent = 'На этом устройстве не включается 3D. Попробуйте обновить приложение.';
   banner.className = 'banner on';
@@ -41,7 +43,8 @@ for (const p of client.players) {
   arena?.scene.add(view.root);
   views.set(p.id, { view, tag });
 }
-const color = (id: string) => PLAYER_COLORS[(client.players.find((p) => p.id === id)?.color ?? 0) % PLAYER_COLORS.length]!;
+const team = (id: string) => client.players.find((p) => p.id === id)?.color ?? 0;
+const color = (id: string) => PLAYER_COLORS[team(id) % PLAYER_COLORS.length]!;
 
 let hideBanner = 0;
 function say(text: string, ms: number) {
@@ -62,9 +65,10 @@ function word(x: number, y: number, z: number, power: number, paint: string) {
 let lastWord = 0;
 client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
   if (e.k === 'hit') {
-    views.get(e.to)?.view.hit(e.p);
+    const from = world.state?.b[e.to], dx = (from?.x ?? e.x) - e.x, dz = (from?.z ?? e.z) - e.z, d = Math.hypot(dx, dz) || 1;
+    views.get(e.to)?.view.hit(e.p, dx / d, dz / d);
     arena?.burst(e.x, e.y, e.z, e.p, ['#ffffff', '#ffd93b', color(e.by)]);
-    arena?.excite(e.p * 0.25);
+    if (e.p > 0.5) arena?.crowd.react(team(e.by), 'joy', e.p);
     if (e.p > 0.55 && performance.now() - lastWord > 220) {
       lastWord = performance.now();
       word(e.x, e.y, e.z, e.p, color(e.by));
@@ -74,15 +78,16 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
   } else if (e.k === 'clash') arena?.burst(e.x, e.y, e.z, e.p * 0.5, ['#ffffff', '#ffd93b']);
   else if (e.k === 'fall') {
     const b = world.state?.b[e.who];
-    if (b) arena?.burst(b.x + b.lx, 0.2, b.z + b.lz, 1.1, ['#fff4dc', '#e2c894']);
+    if (b) arena?.burst(b.x + b.lx * 1.6, 0.2, b.z + b.lz * 1.6, 1.1, ['#fff4dc', '#e2c894']);
     arena?.jolt(0.7);
-    arena?.excite(0.8);
+    arena?.crowd.react(team(e.who), 'sad', 1.2);
     if (e.who === me) { client.haptic('error'); say(e.self ? 'Голова закружилась' : 'Вас уронили', 1300); }
   } else if (e.k === 'extra') say('Ничья! Ещё 20 секунд', 2200);
   else {
     const scores = client.frame?.scores ?? {}, best = Math.max(...Object.values(scores)), won = client.players.filter((p) => scores[p.id] === best);
     say(won.length > 1 ? 'Ничья' : won[0]?.id === me ? 'Вы устояли!' : `Победа: ${won[0]?.name ?? ''}`, 9000);
-    arena?.excite(1.4);
+    arena?.celebrate(won.map((p) => color(p.id)));
+    for (const p of won) arena?.crowd.react(p.color, 'joy', 5);
   }
 });
 
