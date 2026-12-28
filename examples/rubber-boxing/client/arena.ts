@@ -1,6 +1,7 @@
-import { type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
+import { type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, RingGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BEST_REACH } from '../shared/sim.ts';
 import { starShape } from './heroes.ts';
 
 const ELEVATION = 0.66;
@@ -17,6 +18,7 @@ export class Arena {
   private renderer: WebGLRenderer;
   private sparks: Spark[] = [];
   private stars: InstancedMesh;
+  private reach: { mesh: Mesh; paint: MeshBasicMaterial };
   private ropes: { mesh: Mesh; home: Float32Array; side: number; soft: number }[] = [];
   /** Натяжение каната с каждой стороны: насколько вытянут, как быстро движется и в каком месте. */
   private pull = [0, 1, 2, 3].map(() => ({ out: 0, v: 0, at: 0, held: false, moving: false }));
@@ -64,6 +66,11 @@ export class Arena {
     for (let i = 0; i < SPARKS; i++) this.stars.setColorAt(i, new Color('#fff'));
     this.stars.count = 0;
     scene.add(this.stars);
+    const paint = new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
+    this.reach = { paint, mesh: new Mesh(new RingGeometry(BEST_REACH - 0.08, BEST_REACH + 0.08, 72).rotateX(-Math.PI / 2), paint) };
+    // Тёмная кайма: иначе круг теряется на светлом полу.
+    this.reach.mesh.add(new Mesh(new RingGeometry(BEST_REACH - 0.14, BEST_REACH + 0.14, 72).rotateX(-Math.PI / 2).translate(0, -0.01, 0), new MeshBasicMaterial({ color: '#2a1a2e', transparent: true, opacity: 0.4, depthWrite: false })));
+    scene.add(this.reach.mesh);
   }
 
   private ring() {
@@ -156,6 +163,15 @@ export class Arena {
   jolt(power: number) { if (!calm) this.shake = Math.max(this.shake, power); }
   /** Конфетти победителю. */
   celebrate(colors: readonly string[]) { this.party = calm ? 0 : 3.2; this.colors = [...colors, '#ffffff', '#ffd93b', '#c6f432']; }
+  /** Круг удара под своим бойцом. power - сила замаха: белый только толкнёт, жёлтый отбросит, красный уложит. */
+  aim(x: number, z: number, power: number | null, dt: number) {
+    const { mesh, paint } = this.reach, ease = 1 - Math.exp(-dt * 12);
+    mesh.position.set(x, 0.03, z);
+    paint.opacity += ((power === null ? 0 : power >= 1 ? 1 : power >= 0.4 ? 0.95 : 0.55) - paint.opacity) * ease;
+    paint.color.lerp(new Color(power === null || power < 0.4 ? '#ffffff' : power < 1 ? '#ffb400' : '#e3001f'), ease);
+    mesh.visible = paint.opacity > 0.01;
+  }
+
   /** Кто давит на канаты: сторона 0 - дальняя, дальше по часовой, at - место от -1 до 1, out - насколько вытянул. */
   lean(contacts: readonly { side: number; at: number; out: number }[], dt: number) {
     this.pull.forEach((p, side) => {

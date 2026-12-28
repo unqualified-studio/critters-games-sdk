@@ -20,7 +20,7 @@ export function createControls(root: HTMLElement) {
   const box = document.createElement('div');
   box.className = 'controls';
   box.innerHTML = `<div class="stick"><i></i><svg viewBox="-70 -70 140 140" aria-hidden="true"><g><path d="M0-62A62 62 0 1 1-44-44" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M-29-60L-56-54-35-33z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></g></svg><b></b></div>
-    <p class="hint"><span>Водите кругами, чтобы раскрутиться</span></p><div class="head"><span>Голова</span><i><b></b></i></div>`;
+    <p class="hint"><span>Два круга пальцем - замах</span></p><div class="head"><span>Голова</span><i><b></b></i></div>`;
   root.append(box);
   const stick = box.querySelector<HTMLElement>('.stick')!, base = stick.querySelector('i')!, knob = stick.querySelector('b')!, ring = stick.querySelector('svg')!, arrow = ring.querySelector('g')!;
   const head = box.querySelector<HTMLElement>('.head')!, bar = head.querySelector<HTMLElement>('i b')!;

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import game from '../examples/rubber-boxing/server/index.ts';
 import robot from '../examples/rubber-boxing/server/robot.ts';
-import { type Hit, IDLE, type Input, type Ring, placeBoxers, step } from '../examples/rubber-boxing/shared/sim.ts';
+import { BEST_REACH, type Hit, IDLE, type Input, type Ring, placeBoxers, step } from '../examples/rubber-boxing/shared/sim.ts';
 import { Match } from '../src/engine/match.ts';
 import { parseManifest } from '../src/manifest.ts';
 
@@ -30,25 +30,35 @@ test('кто долго крутится, падает сам, а потом в�
   const s = placeBoxers(['a', 'b']);
   s.b.b!.x = 3.4;
   s.b.a!.x = -3.4;
-  expect(run(s, { a: spin }, 9)).toContainEqual({ k: 'fall', who: 'a', self: true });
+  expect(run(s, { a: spin }, 4.5)).toContainEqual({ k: 'fall', who: 'a', self: true });
   run(s, {}, 4);
   expect(s.b.a!.down).toBe(0);
   expect(s.b.a!.falls).toBe(1);
 });
 
-test('удар шатает, а ослабевшие ноги держат хуже', () => {
-  const lean = (calm: number) => {
-    const s = placeBoxers(['a', 'b']), { a, b } = s.b as Record<'a' | 'b', Ring['b'][string]>;
-    b.calm = calm;
-    Object.assign(a.g[1], { x: b.x - 1.2, y: 1.2, z: b.z, vx: 14, vy: 0, vz: 0 });
-    Object.assign(a, { x: b.x - 2 });
-    let most = 0;
-    const hits = run(s, {}, 0.6, () => (most = Math.max(most, Math.hypot(b.lx, b.lz))));
-    expect(hits.some((h) => h.k === 'hit' && h.by === 'a' && h.to === 'b')).toBe(true);
-    return most;
-  };
-  expect(lean(0)).toBeGreaterThan(0.1);
-  expect(lean(20)).toBeGreaterThan(lean(0) * 1.6);
+/** Замах на столько секунд, потом соперник оказывается на расстоянии удара. */
+const swing = (seconds: number, change: Partial<Ring['b'][string]> = {}) => {
+  const s = placeBoxers(['a', 'b']), { a, b } = s.b as Record<'a' | 'b', Ring['b'][string]>;
+  Object.assign(a, { x: 0, z: 0 });
+  a.g.forEach((g, i) => Object.assign(g, { x: i ? 0.9 : -0.9, z: 0 }));
+  Object.assign(b, { x: 4.2, z: 4.2, down: 99 });
+  run(s, { a: spin }, seconds);
+  Object.assign(b, { x: a.x, z: a.z + BEST_REACH, vx: 0, vz: 0, lx: 0, lz: 0, ux: 0, uz: 0, down: 0, calm: 0, hurt: 9, diz: 0, ...change });
+  const from = { x: b.x, z: b.z }, hits = run(s, { a: spin }, 0.5).filter((h) => h.k === 'hit' && h.to === 'b').length;
+  run(s, {}, 0.5);
+  return { hits, down: b.down > 0, moved: Math.hypot(b.x - from.x, b.z - from.z) };
+};
+
+test('короткий замах ничего не даёт, средний отбрасывает, сильный укладывает', () => {
+  expect(swing(0.3).hits).toBe(0);
+  const middle = swing(1.05);
+  expect(middle).toMatchObject({ hits: 1, down: false });
+  expect(middle.moved).toBeGreaterThan(0.8);
+  expect(swing(1.7)).toMatchObject({ hits: 1, down: true });
+});
+
+test('ослабевшие ноги не держат и от среднего удара', () => {
+  expect(swing(1.05, { calm: 20 }).down).toBe(true);
 });
 
 test('телефон и сервер считают бой одинаково', () => {

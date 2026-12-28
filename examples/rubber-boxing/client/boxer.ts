@@ -1,9 +1,11 @@
 import { Color, CylinderGeometry, Group, type Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { PLAYER_COLORS } from '@critters/sdk/client';
-import { ARM, type Boxer, GLOVE_R, weak, wrap } from '../shared/sim.ts';
+import { ARM, type Boxer, GLOVE_R, power, weak, wrap } from '../shared/sim.ts';
 import { Arm } from './arm.ts';
 import { ball, createHero, gold, type Hero, put, starShape } from './heroes.ts';
 import { Tube } from './tube.ts';
+
+const DANGER = new Color('#ff2d2d');
 
 const HIP = 0.95, SHOULDER = 1.78, NECK = 1.95, HEAD = 2.34;
 const SPINE = 9, TRAIL = 8;
@@ -21,7 +23,7 @@ export class BoxerView {
   private stars = new Group();
   private torso: Tube;
   private legs: { tube: Tube; boot: Group; side: number }[];
-  private arms: { arm: Arm; joint: Mesh; glove: Group; side: number; at: Vector3; trail: Tube; fog: MeshBasicMaterial }[];
+  private arms: { arm: Arm; joint: Mesh; glove: Group; side: number; at: Vector3; trail: Tube; fog: MeshBasicMaterial; haze: Color }[];
   private lean = { x: 0, z: 0 };
   /** Пружина: верх тела отстаёт от ног и качается. */
   private bend = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -47,14 +49,14 @@ export class BoxerView {
     root.add(head, hips, this.torso.mesh, this.stars);
 
     this.arms = [-1, 1].map((side) => {
-      const arm = new Arm(hero.arm), joint = put(root, ball, hero.arm, [0, 0, 0], 0.125), glove = new Group(), fog = new MeshBasicMaterial({ color: main.clone().lerp(new Color('#ffffff'), 0.45), transparent: true, opacity: 0, depthWrite: false });
+      const arm = new Arm(hero.arm), joint = put(root, ball, hero.arm, [0, 0, 0], 0.125), glove = new Group(), haze = main.clone().lerp(new Color('#ffffff'), 0.45), fog = new MeshBasicMaterial({ color: haze, transparent: true, opacity: 0, depthWrite: false });
       put(glove, ball, hero.glove, [0, 0, 0.05], [GLOVE_R * 1.04, GLOVE_R, GLOVE_R * 1.16]);
       put(glove, ball, hero.glove, [-side * GLOVE_R * 0.78, GLOVE_R * 0.35, 0], [0.12, 0.12, 0.19]);
       put(glove, new CylinderGeometry(0.17, 0.21, 0.16, 18), cuff, [0, 0, -GLOVE_R * 0.95], 1, [Math.PI / 2, 0, 0]);
       const trail = new Tube(TRAIL, 8, fog);
       trail.mesh.castShadow = false;
       root.add(arm.tube.mesh, glove, trail.mesh);
-      return { arm, joint, glove, side, at: new Vector3(), trail, fog };
+      return { arm, joint, glove, side, at: new Vector3(), trail, fog, haze };
     });
   }
 
@@ -180,7 +182,7 @@ export class BoxerView {
     for (const part of [this.head, this.hips, this.torso.mesh]) part.visible = shown;
 
     const steps = Math.min(3, Math.max(1, Math.round(dt * 60)));
-    this.arms.forEach(({ arm, joint, glove, side, at: spot, trail, fog }, i) => {
+    this.arms.forEach(({ arm, joint, glove, side, at: spot, trail, fog, haze }, i) => {
       const start = right.clone().multiplyScalar(side * 0.2).applyQuaternion(shoulderTurn).add(shoulders);
       joint.position.copy(start);
       if (cheer) spot.lerp(new Vector3(x, 0, z).addScaledVector(right, side * (0.75 + Math.sin(time * 14) * 0.1)).setY(3 + jump), 1 - Math.exp(-dt * 9));
@@ -199,7 +201,9 @@ export class BoxerView {
         const gap = path[k]!.distanceTo(path[k - 1]!);
         if (gap > 0.35) path[k]!.lerp(path[k - 1]!, 1 - 0.35 / gap);
       }
-      fog.opacity += ((awake && !cheer ? smooth(fast, 8, 19) * 0.42 : 0) - fog.opacity) * ease;
+      fog.opacity += ((awake && !cheer ? smooth(fast, 5, 12) * 0.5 : 0) - fog.opacity) * ease;
+      // Красный след: такой удар уложит, пора отходить.
+      fog.color.lerp(power(fast) >= 1 ? DANGER : haze, ease);
       trail.mesh.visible = fog.opacity > 0.02;
       if (trail.mesh.visible) trail.bend((k) => GLOVE_R * 0.82 * (1 - k / (TRAIL - 1)));
     });

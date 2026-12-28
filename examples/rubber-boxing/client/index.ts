@@ -1,7 +1,7 @@
 import '@critters/sdk/theme.css';
 import './style.css';
 import { PLAYER_COLORS, connect, createPredictor } from '@critters/sdk/client';
-import { type Hit, type Input, type Ring, step, weak } from '../shared/sim.ts';
+import { type Hit, type Input, type Ring, power, step, weak } from '../shared/sim.ts';
 import { Arena, calm } from './arena.ts';
 import { Backdrop } from './backdrop.ts';
 import { BoxerView } from './boxer.ts';
@@ -59,7 +59,7 @@ function say(text: string, ms: number) {
 function word(x: number, y: number, z: number, power: number, paint: string) {
   if (!arena) return;
   const el = document.createElement('b'), at = arena.project(views.get(me)!.view.top.clone().set(x, y + 0.5, z), innerWidth, innerHeight);
-  el.textContent = WORDS[Math.floor(Math.random() * WORDS.length)]!;
+  el.textContent = power >= 1 ? 'НОКДАУН!' : WORDS[Math.floor(Math.random() * WORDS.length)]!;
   el.style.cssText = `left:${at.x}px;top:${at.y}px;color:${paint};font-size:${18 + power * 13}px;--tilt:${Math.random() * 30 - 15}deg`;
   el.onanimationend = () => el.remove();
   over.append(el);
@@ -72,7 +72,7 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
     views.get(e.to)?.view.hit(e.p, dx / d, dz / d);
     arena?.burst(e.x, e.y, e.z, e.p, ['#ffffff', '#ffd93b', color(e.by)]);
     if (e.p > 0.5) crowd.react(team(e.by), e.p);
-    if (e.p > 0.55 && performance.now() - lastWord > 220) {
+    if (e.p >= 1 || performance.now() - lastWord > 220) {
       lastWord = performance.now();
       word(e.x, e.y, e.z, e.p, color(e.by));
     }
@@ -97,7 +97,7 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
 // Аватарка в шапке у игрока своя, поэтому героя называем словами.
 if ((client.frame?.v.t ?? 0) < 60) say(`Вы - ${HERO_NAMES[client.me.color % 4]}`, 3000);
 
-let warned = false;
+let warned = false, loaded = false;
 const pushed = new Map<string, number>();
 let last = performance.now();
 (function draw(t: number) {
@@ -126,6 +126,14 @@ let last = performance.now();
       if (id === me && Math.hypot(b.vx, b.vz) > 1.5) client.haptic('light');
     }
   }
+  // Круг под собой: докуда достанет перчатка и что будет, если попасть прямо сейчас.
+  const own = s.b[me], at = spot(me);
+  if (own) {
+    const force = own.down > 0 ? 0 : Math.max(...own.g.map((g) => (g.y < 0.55 ? 0 : power(Math.hypot(g.vx - own.vx, g.vz - own.vz)))));
+    arena.aim(at.x, at.z, own.down > 0 || s.phase === 'end' ? null : force, dt);
+    if (force >= 1 && !loaded) client.haptic('medium');
+    loaded = force >= (loaded ? 0.85 : 1);
+  } else arena.aim(0, 0, null, dt);
   arena.lean(contacts, dt);
   arena.draw(spots, dt, time, w, h, free);
   const back = arena.horizon(w, h);
