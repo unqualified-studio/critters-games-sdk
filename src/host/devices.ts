@@ -5,13 +5,22 @@ import type { Access, AccessReason, CameraOptions, FromGame, MicrophoneOptions, 
  * У окна игры нет своего адреса, и браузер ему устройства не даёт. Поэтому их включает платформа:
  * спрашивает игрока, берёт поток себе и передаёт в игру звук и кадры.
  */
-type Stop = () => void;
+export type Stop = () => void;
+/**
+ * Свои способы платформы вместо браузерных: например, в Telegram у датчиков и геопозиции отдельные методы.
+ * Если не вышло, верните причину отказа.
+ */
+export type Native = {
+  motion?(send: (m: Motion) => void): Promise<Stop | AccessReason>;
+  location?(): Promise<Place | AccessReason>;
+};
 type Send = (d: unknown, move?: Transferable[]) => void;
 type Session = { kind: Access; options: Record<string, unknown>; stop: Stop | null; /** Выключили, потому что страницу свернули. */ paused: boolean; /** Игра забрала прошлый кадр камеры. */ ready: boolean };
 type Options = {
   field: HTMLElement;
   title: string;
   allowed: readonly Access[];
+  native?: Native;
   post(m: ToGame, move?: Transferable[]): void;
 };
 
@@ -44,7 +53,7 @@ const reasonOf = (err: unknown): AccessReason => {
 };
 const limit = (v: unknown, min: number, max: number, usual: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v as number)) : usual);
 
-export function createDevices({ field, title, allowed, post }: Options) {
+export function createDevices({ field, title, allowed, native = {}, post }: Options) {
   const sessions = new Map<number, Session>();
   let shown = true;
   let refusals = 0;
@@ -104,7 +113,8 @@ export function createDevices({ field, title, allowed, post }: Options) {
       if (!await answer) throw new Refusal('denied');
       if (sessions.get(id) !== s) return;
       if (kind === 'location') {
-        const place = await locate();
+        const place = await (native.location ?? locate)();
+        if (typeof place === 'string') throw new Refusal(place);
         if (sessions.get(id) !== s) return;
         sessions.delete(id);
         post({ t: 'opened', id, info: place });
@@ -125,7 +135,7 @@ export function createDevices({ field, title, allowed, post }: Options) {
     s.ready = true;
     const send: Send = (d, move) => post({ t: 'data', id, d }, move);
     const ended = () => { if (sessions.get(id) === s) close(id); };
-    const { stop, info } = await (s.kind === 'microphone' ? microphone(s.options, send, ended) : s.kind === 'camera' ? camera(s, send, ended) : motion(send));
+    const { stop, info } = await (s.kind === 'microphone' ? microphone(s.options, send, ended) : s.kind === 'camera' ? camera(s, send, ended) : motion(send, native.motion));
     // Пока устройство включалось, игра успела передумать.
     if (sessions.get(id) === s) s.stop = stop;
     else stop();
@@ -303,7 +313,12 @@ async function camera(s: Session, send: Send, ended: Stop): Promise<Running> {
   return { stop, info: null };
 }
 
-async function motion(send: Send): Promise<Running> {
+async function motion(send: Send, native: Native['motion']): Promise<Running> {
+  if (native) {
+    const stop = await native(send);
+    if (typeof stop === 'string') throw new Refusal(stop);
+    return { stop, info: null };
+  }
   if (!('DeviceMotionEvent' in window)) throw new Refusal('unavailable');
   // На iPhone датчики включаются только с разрешения, и просить его надо сразу после нажатия.
   type Asks = { requestPermission?(): Promise<PermissionState> };

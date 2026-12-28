@@ -1,9 +1,10 @@
 import { PLAYER_COLORS } from '../critters.ts';
 import type { Access, Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
-import { createDevices } from './devices.ts';
+import { type Native, createDevices } from './devices.ts';
 import { CSS } from './style.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
+export type { Native } from './devices.ts';
 export type { Access, Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
@@ -27,6 +28,7 @@ export type MatchOptions = {
   fonts?: GameFont[];
   /** access из game.json. Остального игра не получит, даже если попросит. */
   access?: readonly Access[];
+  native?: Native;
   send(m: MatchMessage): void;
   onExit(): void;
   onHaptic?(k: Haptic): void;
@@ -91,7 +93,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let ticking = 0;
   let before: Record<string, number> = {};
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
-  const devices = createDevices({ field, title: o.title, allowed: o.access ?? [], post });
+  const devices = createDevices({ field, title: o.title, allowed: o.access ?? [], native: o.native, post });
 
   function hello(e: MessageEvent) {
     if (e.source !== iframe.contentWindow || e.data !== 'critters:hello') return;
