@@ -76,7 +76,9 @@ export async function simulate(dir: string, port: number) {
   }
 
   function hello(to?: ServerWebSocket<undefined>) {
-    const m: ToPage = error || !built ? { t: 'error', error: error ?? 'Собираем игру…' }
+    // Игра ещё собирается: страница пока показывает шайбу.
+    if (!error && !built) return;
+    const m: ToPage = error || !built ? { t: 'error', error: error! }
       : { t: 'start', run, manifest: built.manifest, players: roster(), setup, checks: checks.list };
     if (to) {
       to.send(JSON.stringify(m));
@@ -163,6 +165,8 @@ export async function simulate(dir: string, port: number) {
       const { pathname, origin } = new URL(req.url);
       if (pathname === '/ws') return srv.upgrade(req) ? undefined : new Response(null, { status: 400 });
       if (pathname === '/') return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (pathname === '/page.css') return new Response(Bun.file(join(import.meta.dir, 'page.css')));
+      if (/^\/fonts\/(cyrillic|latin)\.woff2$/.test(pathname)) return new Response(Bun.file(join(import.meta.dir, pathname)), { headers: { 'cache-control': 'max-age=86400' } });
       if (pathname === '/page.js') return new Response(js, { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
       if (pathname === '/game' && built) return new Response(built.client, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': gameCsp(origin), 'cache-control': 'no-store' } });
       return new Response('Not found', { status: 404 });

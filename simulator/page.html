@@ -4,57 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Симулятор Critters</title>
-<style>
-* { box-sizing: border-box; margin: 0; }
-:root { color-scheme: dark; font: 500 15px/1.45 system-ui, sans-serif; }
-body { min-height: 100vh; background: #0f1016; color: #fff; display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
-.bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 18px; background: #1c2030; }
-.bar h1 { font-size: 1.05rem; margin-right: auto; }
-.bar h1 small { color: #b4b8c2; font-weight: 500; }
-label { display: flex; align-items: center; gap: 8px; color: #b4b8c2; }
-button, select { font: inherit; color: #fff; min-height: 38px; padding: 6px 14px; border: 0; border-radius: 99px; background: #3c4258; cursor: pointer; }
-button.main { background: #c6f432; color: #191a1f; font-weight: 700; }
-:focus-visible { outline: 3px solid #c6f432; outline-offset: 2px; }
-#phones { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 22px; padding: 20px; overflow: auto; }
-.unit { display: grid; gap: 10px; }
-.unit .tools { display: flex; gap: 8px; align-items: center; }
-.unit .tools b { margin-right: auto; }
-.unit .tools button { min-height: 32px; padding: 3px 12px; font-size: .86rem; }
-.phone { position: relative; width: 360px; height: 640px; border-radius: 34px; overflow: hidden; background: linear-gradient(#262c47, #171a26 42%, #0f1016); box-shadow: 0 0 0 8px #272c38; }
-.done { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; background: #0f1016ee; }
-.done b { font-size: 1.4rem; }
-aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #272c38; }
-.tabs { display: flex; gap: 6px; padding: 12px; }
-.tabs button[aria-selected="true"] { background: #fff; color: #191a1f; }
-pre, .checks { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 20px; font: 12.5px/1.55 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.checks { list-style: none; font: inherit; display: grid; align-content: start; gap: 10px; }
-.checks small { display: block; color: #b4b8c2; white-space: pre-wrap; }
-#error { position: fixed; inset: auto 18px 18px; max-height: 60vh; overflow: auto; padding: 16px 20px; border-radius: 18px; background: #6d1622; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
-[hidden] { display: none !important; }
-@media (max-width: 900px) { body { grid-template-columns: 1fr; height: auto; } aside { height: 60vh; border: 0; } #phones { overflow: visible; } }
-</style>
+<link rel="stylesheet" href="/page.css">
 </head>
 <body>
 <header class="bar">
-  <h1 id="title">Симулятор</h1>
-  <label>Игроки <select id="count"></select></label>
-  <label>Задержка сети <select id="lag"><option value="0">нет</option><option value="60">60 мс</option><option value="120">120 мс</option><option value="250">250 мс</option></select></label>
-  <button id="skip">Промотать таймер</button>
-  <button id="restart">Перезапуск сервера</button>
-  <button id="again" class="main">Новый матч</button>
+  <svg class="logo" id="logo" viewBox="0 0 132 100" aria-hidden="true"></svg>
+  <div class="name"><h1 id="title">Critters</h1><p id="version">Симулятор</p></div>
+  <div class="group"><span id="count-label">Игроки</span><div class="tabs" id="count" role="group" aria-labelledby="count-label"></div></div>
+  <div class="group"><span id="lag-label">Задержка, мс</span><div class="tabs" id="lag" role="group" aria-labelledby="lag-label"></div></div>
+  <div class="group actions">
+    <button class="btn" id="skip">Промотать таймер</button>
+    <button class="btn" id="restart">Перезапуск сервера</button>
+    <button class="btn main" id="again">Новый матч</button>
+  </div>
 </header>
 <main id="phones"></main>
 <aside>
   <div class="tabs" role="tablist">
-    <button role="tab" data-tab="state" aria-selected="true">Состояние</button>
-    <button role="tab" data-tab="log" aria-selected="false">Журнал</button>
-    <button role="tab" data-tab="checks" aria-selected="false">Проверки</button>
+    <button role="tab" data-tab="state" aria-controls="state" aria-selected="true">Состояние</button>
+    <button role="tab" data-tab="log" aria-controls="log" aria-selected="false">Журнал</button>
+    <button role="tab" data-tab="checks" aria-controls="checks" aria-selected="false">Проверки <i id="bad" hidden></i></button>
   </div>
-  <pre id="state"></pre>
-  <pre id="log" hidden></pre>
-  <ul id="checks" class="checks" hidden></ul>
+  <pre id="state" class="panel" role="tabpanel"></pre>
+  <pre id="log" class="panel" role="tabpanel" hidden></pre>
+  <ul id="checks" class="panel" role="tabpanel" hidden></ul>
 </aside>
-<pre id="error" role="alert" hidden></pre>
+<div id="error" role="alert" hidden><svg viewBox="0 0 100 100" aria-hidden="true"></svg><pre></pre></div>
 <script type="module" src="/page.js"></script>
 </body>
 </html>
