@@ -1,15 +1,15 @@
 /* Цвета и основа Critters. Подключать необязательно, но так игра выглядит своей. */
 :root {
-  --bg: #171d2d; --panel: #1f2633; --panel-2: #2c3643; --line: #363d4b; --ink: #fff; --muted: #9298a8;
-  --main: linear-gradient(#6521d7, #8850dd); --accent: #a77bf3; --green: #6fdc69;
+  --bg: #0f1016; --panel: #2a2f41; --panel-2: #3c4258; --ink: #fff; --muted: #b4b8c2; --lime: #c6f432; --dark: #191a1f;
   color-scheme: dark;
-  font: 400 16px/1.4 Critters, system-ui, sans-serif;
+  font: 500 16px/1.4 Critters, system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; }
 body { color: var(--ink); background: transparent; overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.btn { min-height: 46px; padding: 9px 20px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 500; }
-.btn.main { border-color: rgb(255 255 255 / 0.22); background: var(--main); }
+:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+.btn { min-height: 50px; padding: 10px 22px; border-radius: 99px; background: var(--panel-2); font-weight: 750; transition: transform .1s; }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn.main { background: var(--lime); color: var(--dark); }

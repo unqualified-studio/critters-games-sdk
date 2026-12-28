@@ -2,7 +2,7 @@ import { PLAYER_COLORS } from '../critters.ts';
 import type { Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
 import { CSS } from './style.ts';
 
-export { type Mood, PLAYER_COLORS, critterShape, critterUrl } from '../critters.ts';
+export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
 export type { Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
@@ -59,9 +59,13 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   exit.ariaLabel = 'Выйти из игры';
   exit.textContent = '×';
   exit.onclick = o.onExit;
-  const list = el('ul', 'crt-players', head);
-  const bar = el('div', 'crt-timer', box);
-  const fill = el('i', '', bar);
+  const duel = o.players.length === 2;
+  const list = el('ul', duel ? 'crt-versus' : 'crt-heads', duel ? head : box);
+  const status = el('div', 'crt-status', duel ? box : head);
+  const turnText = el('p', '', status);
+  turnText.setAttribute('aria-live', 'polite');
+  const clock = el('span', 'crt-timer', status);
+  clock.setAttribute('role', 'timer');
   const field = el('div', 'crt-field', box);
   const iframe = el('iframe', '', field);
   iframe.title = o.title;
@@ -69,13 +73,16 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   iframe.referrerPolicy = 'no-referrer';
   const veil = el('p', 'crt-veil', field);
   veil.setAttribute('role', 'status');
+  const count = el('b', 'crt-count', field);
+  count.ariaHidden = 'true';
 
   let players = o.players;
   let frame: Frame | null = null;
   let online = true;
   let port: MessagePort | null = null;
   let timerAt = 0;
-  let raf = 0;
+  let ticking = 0;
+  let before: Record<string, number> = {};
   const post = (m: ToGame) => port?.postMessage(m);
 
   function hello(e: MessageEvent) {
@@ -99,34 +106,48 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
 
   function drawPlayers() {
     const turn = frame?.timer?.player ?? null;
-    list.replaceChildren(...players.map((p) => {
+    // В игре на двоих свои очки всегда справа.
+    const order = duel ? players.toSorted((a, b) => Number(a.id === o.me) - Number(b.id === o.me)) : players;
+    list.replaceChildren(...order.map((p) => {
       const li = el('li', [p.online ? '' : 'away', frame?.out.includes(p.id) ? 'out' : '', turn === p.id ? 'turn' : ''].join(' '));
       li.style.setProperty('--c', PLAYER_COLORS[p.color] ?? '#fff');
-      const img = el('img', '', li);
+      const img = el('img', p.avatar.startsWith('data:') ? '' : 'photo', li);
       img.src = p.avatar;
       img.alt = '';
-      el('span', 'crt-name', li).textContent = p.id === o.me ? 'Вы' : p.name;
-      if (frame) el('b', '', li).textContent = String(frame.scores[p.id] ?? 0);
+      el('span', 'crt-name', li).textContent = p.name;
+      const score = frame?.scores[p.id] ?? 0;
+      el('b', score === (before[p.id] ?? score) ? '' : 'new', li).textContent = String(score);
       return li;
     }));
+    before = { ...frame?.scores };
+    turnText.textContent = !turn ? '' : turn === o.me ? 'Ваш ход' : `Ходит ${players.find((p) => p.id === turn)?.name ?? 'соперник'}`;
   }
 
   function drawStatus() {
     const away = players.filter((p) => !p.online && !p.robot && !frame?.out.includes(p.id)).map((p) => p.name);
-    const text = !online ? 'Нет связи. Переподключаемся…' : frame?.paused && away.length ? `Ждём: ${away.join(', ')}` : frame && frame.hold > 0 ? 'Приготовьтесь…' : '';
+    const text = !online ? 'Нет связи. Переподключаемся…' : frame?.paused && away.length ? `Ждём: ${away.join(', ')}` : '';
     veil.textContent = text;
     veil.hidden = !text;
+    const n = text || !frame || frame.hold <= 0 ? '' : String(Math.ceil(frame.hold / 1000));
+    // Каждая цифра отсчёта влетает заново.
+    if (count.textContent !== n) {
+      count.textContent = n;
+      count.style.animation = 'none';
+      void count.offsetWidth;
+      count.style.animation = '';
+    };
   }
 
   function drawTimer() {
-    cancelAnimationFrame(raf);
+    clearTimeout(ticking);
     const t = frame?.timer;
-    bar.style.visibility = t ? 'visible' : 'hidden';
+    status.classList.toggle('empty', !t && o.mode === 'realtime');
+    clock.hidden = !t;
     if (!t) return;
     const left = t.held ? t.left : Math.max(0, t.left - (performance.now() - timerAt));
-    fill.style.transform = `scaleX(${left / t.total})`;
-    bar.classList.toggle('low', !t.held && left < Math.min(5000, t.total / 3));
-    if (!t.held && left > 0) raf = requestAnimationFrame(drawTimer);
+    clock.textContent = String(Math.ceil(left / 1000));
+    clock.classList.toggle('low', !t.held && left <= Math.min(10_000, t.total / 3));
+    if (!t.held && left > 0) ticking = window.setTimeout(drawTimer, left % 1000 + 5);
   }
 
   let shown = '';
@@ -163,7 +184,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     },
     destroy() {
       removeEventListener('message', hello);
-      cancelAnimationFrame(raf);
+      clearTimeout(ticking);
       port?.close();
       box.remove();
     },

@@ -38,7 +38,8 @@ function face(kind: number, mood: Mood): string {
     sleep: `<ellipse cx="50" cy="75" rx="5" ry="6" fill="${INK}"/>`,
     calm: `<path d="M38 71Q50 82 62 71" ${line}/>`,
   }[mood];
-  return look + brows + mouth;
+  // Класс нужен странице, чтобы зверёк моргал.
+  return `<g class="eyes">${look}</g>${brows}${mouth}`;
 }
 
 /** Содержимое без <svg>, поле 100×100. */
@@ -47,6 +48,11 @@ export function critterShape(kind: number, mood: Mood = 'calm'): string {
   return `${EXTRAS[kind]!(c, e)}<path d="${body}" fill="${e}" transform="translate(0 5)"/><path d="${body}" fill="${c}"/>`
     + `<ellipse cx="29" cy="37" rx="9" ry="5" fill="#fff" opacity=".4" transform="rotate(-38 29 37)"/>${face(kind, mood)}`;
 }
+
+/** Шайба говорит за приложение: «пока тихо», «подключаемся». */
+export const puckShape = (mood: Mood = 'fierce') =>
+  '<circle cx="50" cy="56" r="42" fill="#0b0c12"/><circle cx="50" cy="50" r="42" fill="#343a5c"/><circle cx="50" cy="50" r="34" fill="#434b75"/>'
+  + `<path d="M22 34A34 34 0 0 1 48 16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/><g transform="translate(0 -6)">${face(-1, mood)}</g>`;
 
 export const critterUrl = (kind: number, mood?: Mood) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${critterShape(kind, mood)}</svg>`)}`;

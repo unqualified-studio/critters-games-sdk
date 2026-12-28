@@ -7,9 +7,9 @@ import type { View } from '../shared/board.ts';
 function Game() {
   const { me, view, player, act, haptic } = useGame<View>();
   const mine = view.turn === me.id && !view.line;
+  // Чей ход и сколько осталось, показывает шапка платформы.
   return (
     <main>
-      <p role="status">{view.line ? 'Три в ряд!' : mine ? 'Ваш ход' : `Ходит ${player(view.turn)?.name}`}</p>
       <div className="board">
         {view.cells.map((owner, i) => {
           const p = owner ? player(owner) : null;

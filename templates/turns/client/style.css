@@ -1,8 +1,11 @@
-main { height: 100%; display: grid; place-content: center; gap: 22px; padding: 16px; text-align: center; }
-p { font-size: 1.2rem; font-weight: 500; }
-.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(88vw, 62vh, 420px); }
-.board button { aspect-ratio: 1; border-radius: 20px; border: 1px solid var(--line); background: var(--panel); }
-.board button.win { background: var(--panel-2); box-shadow: inset 0 0 0 2px var(--accent); }
-.board svg { display: block; width: 100%; animation: pop .16s ease-out; }
-@keyframes pop { from { transform: scale(.4); } }
-@media (prefers-reduced-motion: reduce) { .board svg { animation: none; } }
+main { height: 100%; display: grid; place-content: center; padding: 10px; }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(94vw, 88vh, 440px); padding: 14px; border-radius: 32px; background: linear-gradient(160deg, #7c3cf0, #3d1496); animation: rise .35s ease-out; }
+.board button { aspect-ratio: 1; border-radius: 24px; background: rgb(0 0 0 / .32); transition: background .15s, transform .1s; }
+.board button:active:not(:disabled) { background: rgb(255 255 255 / .22); transform: scale(.95); }
+.board button.win { background: var(--lime); }
+.board button.win svg { animation: hop .7s ease-in-out infinite; }
+.board svg { display: block; width: 100%; animation: drop .32s ease-out; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+@keyframes drop { from { transform: scale(1.7) rotate(-14deg); opacity: 0; } 60% { transform: scale(.9); } }
+@keyframes hop { 0%, 100% { transform: translateY(0) scale(1.05, .95); } 50% { transform: translateY(-7%) scale(.97, 1.03); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
