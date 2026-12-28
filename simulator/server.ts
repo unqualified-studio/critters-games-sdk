@@ -78,7 +78,12 @@ export async function simulate(dir: string, port: number) {
   function hello(to?: ServerWebSocket<undefined>) {
     const m: ToPage = error || !built ? { t: 'error', error: error ?? 'Собираем игру…' }
       : { t: 'start', run, manifest: built.manifest, players: roster(), setup, checks: checks.list };
-    if (to) to.send(JSON.stringify(m));
+    if (to) {
+      to.send(JSON.stringify(m));
+      // Страницу открыли посреди матча: сразу показываем, что в нём сейчас.
+      if (match) to.send(JSON.stringify({ t: 'state', state: JSON.parse(match.snapshot()) } satisfies ToPage));
+      to.send(JSON.stringify({ t: 'log', log } satisfies ToPage));
+    }
     else tell(m);
   }
 

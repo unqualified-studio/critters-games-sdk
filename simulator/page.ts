@@ -88,7 +88,7 @@ function receive(m: ToPage) {
     case 'frame': return later(() => units.get(m.id)?.online && units.get(m.id)!.view.frame(m.f));
     case 'event': return later(() => units.get(m.id)?.online && units.get(m.id)!.view.event(m.e));
     case 'state':
-      if (!$('state').hidden) $('state').textContent = JSON.stringify(m.state, null, 2);
+      $('state').textContent = JSON.stringify(m.state, null, 2);
       return;
     case 'log': {
       const el = $('log');
