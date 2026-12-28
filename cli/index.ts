@@ -28,7 +28,7 @@ function die(message: string): never {
 /** SDK из соседней папки, если его склонировали, иначе с GitHub. */
 function nearby(target: string): string {
   const root = join(import.meta.dir, '..');
-  return root.includes('node_modules') ? `github:verve-neowise/critters-sdk#v${pkg.version}` : `file:${relative(target, root)}`;
+  return root.includes('node_modules') ? `github:verve-neowise/critters-games-sdk#v${pkg.version}` : `file:${relative(target, root)}`;
 }
 
 function create(name: string | undefined) {

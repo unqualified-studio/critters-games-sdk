@@ -7,13 +7,13 @@
 Возьмите SDK рядом с будущей игрой:
 
 ```bash
-git clone https://github.com/verve-neowise/critters-sdk && cd critters-sdk && bun install && cd ..
+git clone https://github.com/verve-neowise/critters-games-sdk && cd critters-games-sdk && bun install && cd ..
 ```
 
 Создайте игру. С `--realtime` получится заготовка с физикой, без него - игра по ходам:
 
 ```bash
-bun critters-sdk/cli/index.ts new find-pair
+bun critters-games-sdk/cli/index.ts new find-pair
 ```
 
 ```bash
@@ -143,4 +143,4 @@ startGame(<Game />);
 bun install && bun test && bun run typecheck
 ```
 
-Платформа хранит SDK у себя в `vendor`. Чтобы обновить его там, выполните в её папке `bash scripts/sdk.sh`: SDK должен лежать рядом, в папке `critters-sdk`.
+Платформа хранит SDK у себя в `vendor`. Чтобы обновить его там, выполните в её папке `bash scripts/sdk.sh`: SDK должен лежать рядом, в папке `critters-games-sdk`.
