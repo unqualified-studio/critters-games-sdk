@@ -12,7 +12,8 @@ const HELP = `critters - инструменты для игр Critters
   critters check [папка]             проверить игру, как это сделает платформа
   critters pack [папка]              проверить и собрать архив для платформы
   critters publish [папка]           собрать и отправить черновик на платформу
-                                     (адрес в CRITTERS_URL, ключ в CRITTERS_TOKEN)`;
+                                     (адрес в CRITTERS_URL, ключ в CRITTERS_TOKEN)
+  critters mcp [папка с играми]      MCP-сервер: Claude сам создаёт, проверяет и загружает игры`;
 
 const [command, ...rest] = process.argv.slice(2);
 const flag = (name: string) => rest.includes(`--${name}`);
@@ -95,6 +96,9 @@ try {
     const body = await res.json().catch(() => ({})) as { errors?: string[] };
     if (!res.ok) die(`\nПлатформа не приняла игру:\n${(body.errors ?? [`ответ ${res.status}`]).join('\n')}`);
     console.log(`\n${manifest.title} ${manifest.version} на платформе. Это черновик: откройте его для всех в приложении или в боте.`);
+  } else if (command === 'mcp') {
+    const { serveMcp } = await import('./mcp.ts');
+    serveMcp(dir);
   } else {
     console.log(HELP);
     if (command && command !== 'help') process.exit(1);

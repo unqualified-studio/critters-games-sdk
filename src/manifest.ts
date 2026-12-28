@@ -10,6 +10,8 @@ export type Manifest = {
   title: string;
   about: string;
   rules: string;
+  /** Что нового в этой версии. Видят администраторы. */
+  changes: string;
   players: { min: number; max: number; /** С каким числом игроков матч ещё продолжается. */ keep: number };
   /** Можно ли играть одному с роботом. */
   robot: boolean;
@@ -29,7 +31,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   const need = (ok: boolean, message: string) => void (ok || errors.push(`game.json: ${message}`));
   const str = (key: string, max: number, required = true) => {
     const v = o[key];
-    if (v === undefined && !required) return '';
+    if (!required && (v === undefined || v === '')) return '';
     const good = typeof v === 'string' && v.trim() !== '' && v.length <= max;
     need(good, `${key} - строка до ${max} символов`);
     return good ? v.trim() : '';
@@ -42,6 +44,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   const title = str('title', 30);
   const about = str('about', 60, false);
   const rules = str('rules', 400);
+  const changes = str('changes', 500, false);
   const p = o.players ?? {};
   need(whole(p.min, 1, MAX_PLAYERS) && whole(p.max, p.min, MAX_PLAYERS), `players - min и max от 1 до ${MAX_PLAYERS}, min не больше max`);
   need(p.keep === undefined || whole(p.keep, 1, p.min), 'players.keep - от 1 до players.min');
@@ -64,7 +67,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   return {
     errors: [],
     manifest: {
-      id: o.id, version: o.version, sdk: o.sdk, title, about, rules, metrics,
+      id: o.id, version: o.version, sdk: o.sdk, title, about, rules, changes, metrics,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min) },
       robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, color: o.color.toLowerCase(),
     },
