@@ -49,7 +49,7 @@ export type GameDefinition<S = any, I = any> = {
   leave?(ctx: Ctx, state: S, player: string): void;
   /** Что видит этот игрок. Чужие карты и ответы сюда не кладите. */
   view(state: S, player: string): unknown;
-  /** Очки каждого. По ним платформа показывает счёт и расставляет места. */
+  /** Очки каждого. По ним платформа расставляет места, а игра показывает счёт. */
   scores(state: S): Record<string, number>;
 
   /** Только для mode: realtime. Один шаг физики, inputs - последнее действие каждого, кто в игре. */
@@ -117,9 +117,17 @@ export type Motion = { x: number; y: number; z: number; alpha: number; beta: num
 /** Широта, долгота и точность в метрах. */
 export type Place = { lat: number; lon: number; accuracy: number };
 
+/** Сколько пикселей у краёв закрывают чёлка, системные кнопки и полоса жестов. */
+export type Insets = { top: number; right: number; bottom: number; left: number };
+
+/** Строка таблицы лучших. Первые десять мест и сам игрок, если он ниже. */
+export type TopRow = { place: number; name: string; avatar: string; score: number; me: boolean };
+
 /** Сообщения между платформой и окном игры. */
 export type ToGame =
-  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[] }
+  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean }
+  | { t: 'top'; id: number; rows: TopRow[] | null }
+  | { t: 'insets'; insets: Insets }
   | { t: 'frame'; f: Frame }
   | { t: 'event'; e: unknown }
   | { t: 'players'; players: ScreenPlayer[] }
@@ -133,6 +141,7 @@ export type FromGame =
   | { t: 'input'; s: number; v: unknown[] }
   | { t: 'haptic'; k: Haptic }
   | { t: 'exit' }
+  | { t: 'top'; id: number }
   | { t: 'open'; id: number; k: Access; o: unknown }
   | { t: 'close'; id: number }
   | { t: 'next'; id: number }

@@ -1,5 +1,5 @@
-import { type GameFont, type MatchView, critterShape, mountMatch, puckShape } from '../src/host/index.ts';
-import type { ScreenPlayer } from '../src/types.ts';
+import { type GameFont, type MatchView, critterShape, critterUrl, mountMatch, puckShape } from '../src/host/index.ts';
+import type { ScreenPlayer, TopRow } from '../src/types.ts';
 import { button, critter, loadFonts, make, results } from './parts.ts';
 import type { FromPage, ToPage } from './protocol.ts';
 
@@ -12,6 +12,16 @@ let run = 0;
 let fonts: GameFont[] = [];
 let count = '2';
 let lag = 0;
+/** Лучшее каждого, пока открыт симулятор. */
+const best = new Map<string, number>();
+
+/** Таблица лучших как на платформе. Соседей придумываем вокруг своего результата, чтобы было видно список. */
+async function top(me: string): Promise<TopRow[]> {
+  const mine = best.get(me) ?? 0;
+  const others = [2, 1.5, 1.2, 0.7, 0.4].map((k, i) => ({ name: ['Марат', 'Лола', 'Тимур', 'Ника', 'Самый храпящий человек'][i]!, avatar: critterUrl(i + 2), score: Math.ceil((mine || 20) * k), me: false }));
+  const list = mine ? [...others, { ...players.find((p) => p.id === me)!, score: mine, me: true }] : others;
+  return list.sort((a, b) => b.score - a.score).map(({ name, avatar, score, me }, i) => ({ place: i + 1, name, avatar, score, me }));
+}
 
 /** Задержка сети в одну сторону. Порядок сообщений сохраняется, как в WebSocket. */
 const later = (fn: () => void) => (lag ? setTimeout(fn, lag) : fn());
@@ -57,6 +67,7 @@ function phone(p: ScreenPlayer, i: number, m: ToPage & { t: 'start' }) {
     src: `/game?${m.run}`, title: m.manifest.title, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts, access: m.manifest.access,
     send: (x) => unit.online && later(() => send({ ...x, id: p.id })),
     onExit: () => send({ t: 'leave', id: p.id }),
+    top: players.length === 1 ? () => top(p.id) : undefined,
     onError: (text) => { console.error(text); fail(`Экран игры, ${p.name}:\n${text}`); },
   });
   const line = button(tools, 'Обрыв', () => {
@@ -120,6 +131,7 @@ function receive(m: ToPage) {
       return;
     }
     case 'result':
+      if (players.length === 1) for (const s of m.result.standings) best.set(s.id, Math.max(best.get(s.id) ?? 0, s.score));
       for (const [id, u] of units) u.el.append(results(m.result, id, players, [['Ещё матч', fresh]]));
   }
 }

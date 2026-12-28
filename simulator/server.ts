@@ -12,7 +12,7 @@ import type { FromPage, ToPage } from './protocol.ts';
 const NAMES = ['Аня', 'Боря', 'Вера', 'Глеб', 'Даша', 'Егор', 'Жанна', 'Захар'];
 const LOG_MAX = 200;
 
-/** Локальная копия платформы: тот же движок, та же шапка и те же запреты для окна игры. */
+/** Локальная копия платформы: тот же движок, то же окно игры и те же запреты для окна игры. */
 export async function simulate(dir: string, port: number) {
   const pages = new Set<ServerWebSocket<undefined>>();
   let built: Built | null = null;

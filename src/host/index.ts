@@ -1,11 +1,10 @@
-import { PLAYER_COLORS } from '../critters.ts';
-import type { Access, Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
+import type { Access, Frame, FromGame, GameFont, Haptic, Insets, ScreenPlayer, ToGame, TopRow } from '../types.ts';
 import { type Native, createDevices } from './devices.ts';
 import { CSS } from './style.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
 export type { Native } from './devices.ts';
-export type { Access, Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
+export type { Access, Frame, GameFont, Haptic, ScreenPlayer, TopRow } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
 export type MatchView = {
@@ -31,6 +30,8 @@ export type MatchOptions = {
   native?: Native;
   send(m: MatchMessage): void;
   onExit(): void;
+  /** Таблица лучших для client.top(). */
+  top?(): Promise<TopRow[]>;
   onHaptic?(k: Haptic): void;
   onError?(message: string): void;
 };
@@ -48,8 +49,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 };
 
+/** Если за это время игра не отозвалась, сломалась она или сеть: выйти можно только нашей кнопкой. */
+const HELLO_MS = 10_000;
+
 /**
- * Рисует матч: шапку со счётом и таймером и окно игры под ней.
+ * Окно игры на весь блок. Счёт, время и кнопку выхода рисует сама игра.
+ * Поверх неё платформа показывает только своё: обрыв связи, отсчёт после паузы и запрос доступа.
+ * Отступы от чёлки и системных кнопок берёт из --crt-top, --crt-right, --crt-bottom и --crt-left.
  * Один и тот же код работает на платформе и в симуляторе, поэтому игра выглядит там одинаково.
  */
 export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
@@ -60,43 +66,48 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     document.head.append(style);
   }
   const box = el('div', 'crt-match', root);
-  const head = el('header', 'crt-head', box);
-  const exit = el('button', 'crt-exit', head);
-  exit.type = 'button';
-  exit.ariaLabel = 'Выйти из игры';
-  exit.textContent = '×';
-  exit.onclick = o.onExit;
-  const duel = o.players.length === 2;
-  const list = el('ul', duel ? 'crt-versus' : 'crt-heads', duel ? head : box);
-  const status = el('div', 'crt-status', duel ? box : head);
-  const turnText = el('p', '', status);
-  turnText.setAttribute('aria-live', 'polite');
-  const clock = el('span', 'crt-timer', status);
-  clock.setAttribute('role', 'timer');
-  const field = el('div', 'crt-field', box);
-  const iframe = el('iframe', '', field);
+  const iframe = el('iframe', '', box);
   iframe.title = o.title;
   iframe.setAttribute('sandbox', 'allow-scripts');
   iframe.referrerPolicy = 'no-referrer';
   // Звук игры можно включить нажатием на платформе, а не только внутри окна.
   iframe.allow = 'autoplay *';
-  const veil = el('p', 'crt-veil', field);
-  veil.setAttribute('role', 'status');
-  const count = el('b', 'crt-count', field);
+  const safe = el('i', 'crt-safe', box);
+  const veil = el('div', 'crt-veil', box);
+  const news = el('p', '', veil);
+  news.setAttribute('role', 'status');
+  const exit = el('button', '', veil);
+  exit.type = 'button';
+  exit.textContent = 'Выйти';
+  exit.onclick = o.onExit;
+  const count = el('b', 'crt-count', box);
   count.ariaHidden = 'true';
 
   let players = o.players;
   let frame: Frame | null = null;
   let online = true;
   let port: MessagePort | null = null;
-  let timerAt = 0;
-  let ticking = 0;
-  let before: Record<string, number> = {};
+  let silent = false;
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
-  const devices = createDevices({ field, title: o.title, allowed: o.access ?? [], native: o.native, post });
+  const devices = createDevices({ field: box, title: o.title, allowed: o.access ?? [], native: o.native, post });
+
+  const insets = (): Insets => {
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(safe);
+    return { top: parseFloat(paddingTop), right: parseFloat(paddingRight), bottom: parseFloat(paddingBottom), left: parseFloat(paddingLeft) };
+  };
+  const resize = new ResizeObserver(() => post({ t: 'insets', insets: insets() }));
+  resize.observe(safe, { box: 'border-box' });
+
+  const waiting = window.setTimeout(() => {
+    silent = true;
+    draw();
+  }, HELLO_MS);
 
   function hello(e: MessageEvent) {
     if (e.source !== iframe.contentWindow || e.data !== 'critters:hello') return;
+    clearTimeout(waiting);
+    silent = false;
+    draw();
     port?.close();
     devices.reset();
     const channel = new MessageChannel();
@@ -106,40 +117,23 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       else if (data?.t === 'input') o.send({ t: 'input', s: data.s, v: data.v });
       else if (data?.t === 'haptic') o.onHaptic?.(data.k);
       else if (data?.t === 'exit') o.onExit();
+      else if (data?.t === 'top') void Promise.resolve(o.top?.()).then((rows) => rows ?? null, () => null).then((rows) => post({ t: 'top', id: data.id, rows }));
       else if (data?.t === 'error') o.onError?.(String(data.m));
       else if (data) devices.receive(data);
     };
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
-    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [] });
+    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top });
   }
   addEventListener('message', hello);
   iframe.src = o.src;
 
-  function drawPlayers() {
-    const turn = frame?.timer?.player ?? null;
-    // В игре на двоих свои очки всегда справа.
-    const order = duel ? players.toSorted((a, b) => Number(a.id === o.me) - Number(b.id === o.me)) : players;
-    list.replaceChildren(...order.map((p) => {
-      const li = el('li', [p.online ? '' : 'away', frame?.out.includes(p.id) ? 'out' : '', turn === p.id ? 'turn' : ''].join(' '));
-      li.style.setProperty('--c', PLAYER_COLORS[p.color] ?? '#fff');
-      const img = el('img', p.avatar.startsWith('data:') ? '' : 'photo', li);
-      img.src = p.avatar;
-      img.alt = '';
-      el('span', 'crt-name', li).textContent = p.name;
-      const score = frame?.scores[p.id] ?? 0;
-      el('b', score === (before[p.id] ?? score) ? '' : 'new', li).textContent = String(score);
-      return li;
-    }));
-    before = { ...frame?.scores };
-    turnText.textContent = !turn ? '' : turn === o.me ? 'Ваш ход' : `Ходит ${players.find((p) => p.id === turn)?.name ?? 'соперник'}`;
-  }
-
-  function drawStatus() {
+  function draw() {
     const away = players.filter((p) => !p.online && !p.robot && !frame?.out.includes(p.id)).map((p) => p.name);
-    const text = !online ? 'Нет связи. Переподключаемся…' : frame?.paused && away.length ? `Ждём: ${away.join(', ')}` : '';
-    veil.textContent = text;
+    const text = silent ? 'Игра долго не открывается' : !online ? 'Нет связи. Переподключаемся…' : frame?.paused && away.length ? `Ждём: ${away.join(', ')}` : '';
+    news.textContent = text;
     veil.hidden = !text;
+    exit.hidden = !silent;
     const n = text || !frame || frame.hold <= 0 ? '' : String(Math.ceil(frame.hold / 1000));
     // Каждая цифра отсчёта влетает заново.
     if (count.textContent !== n) {
@@ -147,58 +141,34 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       count.style.animation = 'none';
       void count.offsetWidth;
       count.style.animation = '';
-    };
-  }
-
-  function drawTimer() {
-    clearTimeout(ticking);
-    const t = frame?.timer;
-    status.classList.toggle('empty', !t && o.mode === 'realtime');
-    clock.hidden = !t;
-    if (!t) return;
-    const left = t.held ? t.left : Math.max(0, t.left - (performance.now() - timerAt));
-    clock.textContent = String(Math.ceil(left / 1000));
-    clock.classList.toggle('low', !t.held && left <= Math.min(10_000, t.total / 3));
-    if (!t.held && left > 0) ticking = window.setTimeout(drawTimer, left % 1000 + 5);
-  }
-
-  let shown = '';
-  const refresh = () => {
-    // Кадры realtime идут 30 раз в секунду, а шапка меняется редко.
-    const key = JSON.stringify([players, frame?.scores, frame?.out, frame?.timer?.player]);
-    if (key !== shown) {
-      shown = key;
-      drawPlayers();
     }
-    drawStatus();
-  };
-  refresh();
-  drawTimer();
+  }
+
+  draw();
 
   return {
     frame(f) {
       frame = f;
-      timerAt = performance.now();
       post({ t: 'frame', f });
-      refresh();
-      drawTimer();
+      draw();
     },
     event: (e) => post({ t: 'event', e }),
     players(next) {
       players = next;
       post({ t: 'players', players });
-      refresh();
+      draw();
     },
     online(on) {
       online = on;
       post({ t: 'online', on });
-      refresh();
+      draw();
     },
     active: devices.active,
     destroy() {
       devices.destroy();
       removeEventListener('message', hello);
-      clearTimeout(ticking);
+      clearTimeout(waiting);
+      resize.disconnect();
       port?.close();
       box.remove();
     },
