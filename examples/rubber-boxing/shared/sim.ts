@@ -21,6 +21,10 @@ const WHIRL = 9;
 /** Слабее этого перчатка только толкает. */
 const MIN_PUNCH = 5;
 const CEILING = 2.8;
+/** Канаты: где тело их касается, насколько они поддаются, жёсткость на входе и на выходе. */
+const ROPE_GAP = 0.2, ROPE_MAX = 0.85, ROPE_IN = 34, ROPE_OUT = 74;
+/** Выше этого перчатка пролетает над канатами. */
+const ROPE_TOP = 1.35;
 
 export type Glove = { x: number; y: number; z: number; vx: number; vy: number; vz: number };
 export type Boxer = {
@@ -79,7 +83,7 @@ export function step(s: Ring, inputs: Record<string, Input>): Hit[] {
   s.t++;
   all.forEach(([id, b], i) => {
     walk(s, b, s.phase === 'end' ? IDLE : inputs[id] ?? IDLE, i);
-    for (const side of [0, 1]) swing(b, side);
+    for (const side of [0, 1]) swing(b, side, s.half);
   });
   for (let i = 0; i < all.length; i++) {
     for (let j = 0; j < all.length; j++) {
@@ -135,7 +139,9 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
     if (s.phase === 'fight') b.up += DT;
     const push = Math.min(1, Math.hypot(to.x, to.z));
     const speed = WALK * (1 - 0.35 * b.diz);
-    const grip = (push > 0.1 ? 5 : 3.5) * DT;
+    // Канат выстрелил: подошвы скользят, и боец летит.
+    const line = s.half - ROPE_GAP, thrown = (Math.abs(b.x) > line - 0.5 && b.x * b.vx < -2) || (Math.abs(b.z) > line - 0.5 && b.z * b.vz < -2);
+    const grip = (push > 0.1 ? 5 : 3.5) * (thrown ? 0.2 : 1) * DT;
     b.vx += ((push > 0.1 ? to.x * speed : 0) - b.vx) * grip;
     b.vz += ((push > 0.1 ? to.z * speed : 0) - b.vz) * grip;
 
@@ -157,20 +163,30 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
   b.a = wrap(b.a + b.w * DT);
   b.x += b.vx * DT;
   b.z += b.vz * DT;
-  // Канаты пружинят.
-  const edge = s.half - BODY_R;
-  if (Math.abs(b.x) > edge) {
-    b.x = Math.sign(b.x) * edge;
-    if (b.vx * b.x > 0) { b.ux -= b.vx * 0.5; b.vx *= -0.8; }
-  }
-  if (Math.abs(b.z) > edge) {
-    b.z = Math.sign(b.z) * edge;
-    if (b.vz * b.z > 0) { b.uz -= b.vz * 0.5; b.vz *= -0.8; }
+  ropes(b, s.half);
+}
+
+/**
+ * Канаты: чем глубже боец в них вдавился, тем сильнее толкают назад. Обратно выстреливают резче,
+ * чем приняли, поэтому от них можно разогнаться.
+ */
+function ropes(b: Boxer, half: number) {
+  for (const [p, v, u] of [['x', 'vx', 'ux'], ['z', 'vz', 'uz']] as const) {
+    const side = Math.sign(b[p]), deep = Math.abs(b[p]) - (half - ROPE_GAP);
+    if (deep <= 0) continue;
+    const push = deep * (b[v] * side > 0 ? ROPE_IN : ROPE_OUT) * DT;
+    b[v] -= side * push;
+    // Ноги канат остановил, а голова летит дальше.
+    if (b.down <= 0) b[u] += side * push * 0.12;
+    if (deep > ROPE_MAX) {
+      b[p] = side * (half - ROPE_GAP + ROPE_MAX);
+      if (b[v] * side > 0) b[v] *= -0.6;
+    }
   }
 }
 
 /** Перчатка - груз на резинке: лежит на полу, а от раскрутки натягивает руку и взлетает. */
-function swing(b: Boxer, side: number) {
+function swing(b: Boxer, side: number, half: number) {
   const g = b.g[side]!, from = shoulder(b, side), arm = side ? 0.4 : -0.4;
   let dx = g.x - from.x, dy = g.y - from.y, dz = g.z - from.z;
   const long = Math.hypot(dx, dy, dz) || 1;
@@ -202,6 +218,10 @@ function swing(b: Boxer, side: number) {
   const drag = 0.4 * DT;
   g.vx -= g.vx * drag; g.vz -= g.vz * drag;
   g.x += g.vx * DT; g.y += g.vy * DT; g.z += g.vz * DT;
+  if (g.y < ROPE_TOP) for (const [p, v] of [['x', 'vx'], ['z', 'vz']] as const) {
+    const deep = Math.abs(g[p]) + GLOVE_R - half;
+    if (deep > 0) g[v] -= Math.sign(g[p]) * Math.min(deep, 1) * (g[v] * g[p] > 0 ? 130 : 90) * DT;
+  }
   if (g.y < GLOVE_R) {
     g.y = GLOVE_R;
     g.vy = g.vy < -2 ? g.vy * -0.35 : 0;

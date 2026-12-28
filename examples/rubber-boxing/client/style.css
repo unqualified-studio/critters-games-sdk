@@ -19,7 +19,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .stick > * { position: absolute; left: 50%; bottom: 104px; transform: translate(-50%, 50%); pointer-events: none; }
 .stick i { width: 108px; height: 108px; border-radius: 50%; background: rgb(255 255 255 / .1); }
 .stick b { width: 54px; height: 54px; border-radius: 50%; background: #fff; box-shadow: 0 3px 0 #a9aec2; }
-.stick svg { width: 150px; height: 150px; color: rgb(255 255 255 / .34); transition: color .15s; }
+.stick svg { overflow: visible; width: 150px; height: 150px; color: rgb(255 255 255 / .34); transition: color .15s; }
 .stick svg.on { color: var(--lime); }
 .controls:not(.learned) .stick svg:not(.on) g { animation: teach 1.8s ease-in-out infinite; }
 @keyframes teach { from { transform: rotate(0); } to { transform: rotate(360deg); } }

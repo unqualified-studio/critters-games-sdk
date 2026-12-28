@@ -94,3 +94,18 @@ test('ход с мусором не проходит', () => {
   for (const bad of [{ x: 5, z: 0, s: 0 }, { x: 0, z: 0 }, { x: Number.NaN, z: 0, s: 0 }, null, 'a']) expect(game.input!(bad)).toBeFalsy();
   expect(game.input!({ ...IDLE })).toBe(true);
 });
+
+test('канаты принимают бойца и выстреливают обратно быстрее', () => {
+  const s = placeBoxers(['a', 'b']), a = s.b.a!, edge = s.half;
+  s.b.b!.z = -3.5;
+  Object.assign(a, { x: edge - 1.2, z: 0, vx: 5 });
+  let far = 0, back = 0, into = 0;
+  run(s, {}, 1.6, () => {
+    if (a.x < edge - 0.2 && a.vx > 0) into = a.vx;
+    far = Math.max(far, a.x);
+    back = Math.min(back, a.vx);
+  });
+  expect(far).toBeWithin(edge - 0.1, edge + 0.66);
+  expect(-back).toBeGreaterThan(into);
+  expect(a.down).toBe(0);
+});

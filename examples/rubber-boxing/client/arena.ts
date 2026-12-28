@@ -17,7 +17,9 @@ export class Arena {
   private renderer: WebGLRenderer;
   private sparks: Spark[] = [];
   private stars: InstancedMesh;
-  private ropes: { mesh: Mesh; home: Float32Array; side: number; shake: number }[] = [];
+  private ropes: { mesh: Mesh; home: Float32Array; side: number; soft: number }[] = [];
+  /** Натяжение каната с каждой стороны: насколько вытянут, как быстро движется и в каком месте. */
+  private pull = [0, 1, 2, 3].map(() => ({ out: 0, v: 0, at: 0, held: false, moving: false }));
   private view = { x: 0, z: 0, wide: 5.5, deep: 5.5 };
   private shake = 0;
   private bulbs!: InstancedMesh;
@@ -36,7 +38,7 @@ export class Arena {
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.view.wide = this.view.deep = half + 1;
+    this.view.wide = this.view.deep = half + 1.2;
     const { scene } = this;
     // Отражения комнаты дают блики, как на виниловых игрушках.
     const studio = new PMREMGenerator(this.renderer);
@@ -136,9 +138,9 @@ export class Arena {
       const [nx = 0, nz = 0] = [[1, -1], [1, 1], [-1, 1], [-1, -1]][i]!;
       for (const [y, color] of [[0.45, '#3f8cff'], [0.82, '#ffffff'], [1.18, '#ff4f4a']] as const) {
         const line = new CatmullRomCurve3(Array.from({ length: 9 }, (_, k) => new Vector3(x * edge + ((nx - x) * edge * k) / 8, y, z * edge + ((nz - z) * edge * k) / 8)));
-        const mesh = new Mesh(new TubeGeometry(line, 24, 0.045, 6), mat(color, 0.5));
+        const mesh = new Mesh(new TubeGeometry(line, 48, 0.045, 6), mat(color, 0.5));
         scene.add(mesh);
-        this.ropes.push({ mesh, home: (mesh.geometry.getAttribute('position').array as Float32Array).slice(), side: i, shake: 0 });
+        this.ropes.push({ mesh, home: (mesh.geometry.getAttribute('position').array as Float32Array).slice(), side: i, soft: y > 1 ? 0.88 : y > 0.6 ? 1 : 0.8 });
       }
     });
   }
@@ -154,8 +156,24 @@ export class Arena {
   jolt(power: number) { if (!calm) this.shake = Math.max(this.shake, power); }
   /** Конфетти победителю. */
   celebrate(colors: readonly string[]) { this.party = calm ? 0 : 3.2; this.colors = [...colors, '#ffffff', '#ffd93b', '#c6f432']; }
-  /** Боец налетел на канат. 0 - дальний, дальше по часовой. */
-  rope(side: number, power: number) { for (const r of this.ropes) if (r.side === side) r.shake = Math.max(r.shake, Math.min(0.4, power)); }
+  /** Кто давит на канаты: сторона 0 - дальняя, дальше по часовой, at - место от -1 до 1, out - насколько вытянул. */
+  lean(contacts: readonly { side: number; at: number; out: number }[], dt: number) {
+    this.pull.forEach((p, side) => {
+      const c = contacts.filter((x) => x.side === side).sort((a, b) => b.out - a.out)[0];
+      p.held = !!c;
+      if (c) {
+        p.v = 0;
+        p.out += (c.out - p.out) * (1 - Math.exp(-dt * 40));
+        p.at += (c.at - p.at) * (1 - Math.exp(-dt * 30));
+        return;
+      }
+      // Отпустили: канат звенит, пока не успокоится.
+      for (let i = 0, n = Math.max(1, Math.round(dt * 240)), h = dt / n; i < n; i++) {
+        p.v += (-p.out * 900 - p.v * 7) * h;
+        p.out += p.v * h;
+      }
+    });
+  }
 
   private keepUp(dt: number) {
     // Одиночные заминки не считаем, только когда медленно подряд.
@@ -181,7 +199,7 @@ export class Arena {
     }
     // Камера держит в кадре всех бойцов, но не приближается слишком близко.
     const xs = spots.map((s) => s.x), zs = spots.map((s) => s.z), ease = 1 - Math.exp(-dt * 2.2);
-    const max = half + 0.75, reach = (v: number[]) => [(Math.min(...v) + Math.max(...v)) / 2, Math.min(max, Math.max(3.6, (Math.max(...v) - Math.min(...v)) / 2 + 2.5))] as const;
+    const max = half + 1.5, reach = (v: number[]) => [(Math.min(...v) + Math.max(...v)) / 2, Math.min(max, Math.max(3.6, (Math.max(...v) - Math.min(...v)) / 2 + 2.6))] as const;
     const [x, wide] = spots.length ? reach(xs) : [0, max], [z, deep] = spots.length ? reach(zs) : [0, max];
     const keep = (v: number, by: number) => Math.max(by - max, Math.min(max - by, v));
     view.wide += (wide - view.wide) * ease;
@@ -217,16 +235,23 @@ export class Arena {
     this.stars.instanceColor!.needsUpdate = true;
     this.stars.instanceMatrix.needsUpdate = true;
 
-    for (const r of this.ropes) {
-      if (r.shake < 0.004) continue;
-      r.shake *= Math.exp(-dt * 5);
-      const spot = r.mesh.geometry.getAttribute('position') as BufferAttribute, across = r.side % 2 ? 0 : 2, by = r.side === 0 || r.side === 3 ? -1 : 1;
-      for (let i = 0; i < spot.count; i++) {
-        const t = r.home[i * 3 + 2 - across]! / (half + 0.12);
-        spot.setComponent(i, across, r.home[i * 3 + across]! + by * (1 - t * t) * Math.cos(time * 26) * r.shake);
+    this.pull.forEach((p, side) => {
+      const still = !p.held && Math.abs(p.out) < 0.003 && Math.abs(p.v) < 0.05;
+      if (still && !p.moving) return;
+      p.moving = !still;
+      const across = side % 2 ? 0 : 2, by = side === 0 || side === 3 ? -1 : 1, at = Math.max(-0.9, Math.min(0.9, p.at));
+      for (const r of this.ropes) {
+        if (r.side !== side) continue;
+        const spot = r.mesh.geometry.getAttribute('position') as BufferAttribute;
+        for (let i = 0; i < spot.count; i++) {
+          // Натянут углом: от столбов прямо к спине, а у самой спины скруглён.
+          const t = r.home[i * 3 + 2 - across]! / (half + 0.12), near = t < at ? (t + 1) / (at + 1) : (1 - t) / (1 - at);
+          const round = Math.max(0, Math.min(1, near)), bend = round < 0.9 ? round : 0.9 + (round - 0.9) * (1 - (round - 0.9) * 5);
+          spot.setComponent(i, across, r.home[i * 3 + across]! + by * bend * (still ? 0 : p.out) * r.soft);
+        }
+        spot.needsUpdate = true;
       }
-      spot.needsUpdate = true;
-    }
+    });
     this.renderer.render(this.scene, camera);
   }
 

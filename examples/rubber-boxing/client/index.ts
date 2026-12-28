@@ -107,7 +107,7 @@ let last = performance.now();
   if (!s || !arena) return;
   const w = innerWidth, h = innerHeight, free = controls.height;
   const best = Math.max(...Object.values(s.b).map((b) => Math.floor(b.up)));
-  const spots: { x: number; z: number }[] = [];
+  const spots: { x: number; z: number }[] = [], contacts: { side: number; at: number; out: number }[] = [];
   for (const [id, { view, tag }] of views) {
     const b = s.b[id];
     view.root.visible = !!b;
@@ -116,10 +116,17 @@ let last = performance.now();
     const at = spot(id);
     spots.push(at);
     view.update(b, at.x, at.z, [spot(`${id}:0`), spot(`${id}:1`)], dt, time, s.phase === 'end' && b.down <= 0 && Math.floor(b.up) === best && !calm);
-    // Канат дрожит, когда в него влетели.
-    const edge = s.half - 0.6, side = b.z < -edge ? 0 : b.x > edge ? 1 : b.z > edge ? 2 : b.x < -edge ? 3 : -1;
-    if (side >= 0 && t - (pushed.get(id) ?? 0) > 350) { pushed.set(id, t); arena.rope(side, 0.06 + Math.hypot(b.vx, b.vz) * 0.06); }
+    // Спина или лежащее тело вытягивает канат наружу.
+    const reach = b.down > 0 ? 0.15 : 0.24, line = s.half + 0.12;
+    for (const [side, out, along] of [[0, -at.z, at.x], [1, at.x, at.z], [2, at.z, at.x], [3, -at.x, at.z]] as const) {
+      if (out + reach <= line) continue;
+      contacts.push({ side, at: along / line, out: out + reach - line });
+      if (t - (pushed.get(id) ?? 0) < 500) continue;
+      pushed.set(id, t);
+      if (id === me && Math.hypot(b.vx, b.vz) > 1.5) client.haptic('light');
+    }
   }
+  arena.lean(contacts, dt);
   arena.draw(spots, dt, time, w, h, free);
   const back = arena.horizon(w, h);
   crowd.draw(w, h, back.y, back.shift, back.zoom, time);
