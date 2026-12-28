@@ -22,5 +22,5 @@ jobs:
       - run: |
           bun pm pack --destination /tmp
           cd "$(mktemp -d)"
-          bun "$GITHUB_WORKSPACE/cli/index.ts" new demo-game --sdk file:/tmp/critters-sdk-0.1.0.tgz
+          bun "$GITHUB_WORKSPACE/cli/index.ts" new demo-game --sdk "file:$(ls /tmp/critters-sdk-*.tgz)"
           cd demo-game && bun install && bun run typecheck && bun run check

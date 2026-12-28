@@ -17,9 +17,15 @@ export type Manifest = {
   robot: boolean;
   mode: 'turns' | 'realtime';
   hz: number;
+  /** Игра занимает весь экран, а шапка парит над ней. */
+  fullscreen: boolean;
+  /** landscape: телефон держат боком. Такая игра всегда на весь экран. */
+  orientation: Orientation;
   color: string;
   metrics: Record<string, MetricInfo>;
 };
+
+export type Orientation = 'portrait' | 'landscape';
 
 export const MAX_PLAYERS = 8;
 
@@ -51,6 +57,8 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   need(o.robot === undefined || typeof o.robot === 'boolean', 'robot - true или false');
   need(o.mode === 'turns' || o.mode === 'realtime', 'mode - turns или realtime');
   need(o.hz === undefined || (o.mode === 'realtime' && whole(o.hz, 10, 60)), 'hz - от 10 до 60, только для realtime');
+  need(o.fullscreen === undefined || typeof o.fullscreen === 'boolean', 'fullscreen - true или false');
+  need(o.orientation === undefined || o.orientation === 'portrait' || o.orientation === 'landscape', 'orientation - portrait или landscape');
   need(typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color), 'color - цвет вида #7c3cf0');
   const metrics: Manifest['metrics'] = {};
   if (o.metrics !== undefined) {
@@ -69,7 +77,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
     manifest: {
       id: o.id, version: o.version, sdk: o.sdk, title, about, rules, changes, metrics,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min) },
-      robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, color: o.color.toLowerCase(),
+      robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, fullscreen: o.fullscreen ?? false, orientation: o.orientation ?? 'portrait', color: o.color.toLowerCase(),
     },
   };
 }

@@ -1,8 +1,10 @@
 import { PLAYER_COLORS } from '../critters.ts';
+import type { Orientation } from '../manifest.ts';
 import type { Frame, FromGame, GameFont, Haptic, ScreenPlayer, ToGame } from '../types.ts';
 import { CSS } from './style.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
+export type { Orientation } from '../manifest.ts';
 export type { Frame, GameFont, Haptic, ScreenPlayer } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
@@ -19,6 +21,10 @@ export type MatchOptions = {
   title: string;
   mode: 'turns' | 'realtime';
   hz: number;
+  /** Игра на весь экран под прозрачной шапкой. */
+  fullscreen?: boolean;
+  /** landscape: матч лежит на боку. Если место под него вертикальное, он повернётся сам. */
+  orientation?: Orientation;
   me: string;
   players: ScreenPlayer[];
   fonts?: GameFont[];
@@ -52,7 +58,10 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     style.textContent = CSS;
     document.head.append(style);
   }
-  const box = el('div', 'crt-match', root);
+  const wide = o.orientation === 'landscape';
+  const over = wide || o.fullscreen === true;
+  const place = wide ? el('div', 'crt-turn', root) : root;
+  const box = el('div', `crt-match${over ? ' crt-over' : ''}${wide ? ' crt-wide' : ''}`, place);
   const head = el('header', 'crt-head', box);
   const exit = el('button', 'crt-exit', head);
   exit.type = 'button';
@@ -60,8 +69,9 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   exit.textContent = '×';
   exit.onclick = o.onExit;
   const duel = o.players.length === 2;
-  const list = el('ul', duel ? 'crt-versus' : 'crt-heads', duel ? head : box);
-  const status = el('div', 'crt-status', duel ? box : head);
+  // На боку мало высоты, поэтому вся шапка в одной строке.
+  const list = el('ul', duel ? 'crt-versus' : 'crt-heads', duel || wide ? head : box);
+  const status = el('div', 'crt-status', duel && !wide ? box : head);
   const turnText = el('p', '', status);
   turnText.setAttribute('aria-live', 'polite');
   const clock = el('span', 'crt-timer', status);
@@ -75,6 +85,20 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   veil.setAttribute('role', 'status');
   const count = el('b', 'crt-count', field);
   count.ariaHidden = 'true';
+
+  /**
+   * Телефон держат боком, а приложение осталось вертикальным: тогда поворачиваем матч сами.
+   * Нажатия внутри окна игры браузер пересчитывает без нашей помощи.
+   */
+  const turned = wide ? new ResizeObserver(([entry]) => {
+    const { width, height } = entry!.contentRect;
+    const upright = height > width;
+    box.style.width = upright ? `${height}px` : '';
+    box.style.height = upright ? `${width}px` : '';
+    box.style.rotate = upright ? '90deg' : '';
+    box.style.translate = upright ? `${width}px 0` : '';
+  }) : null;
+  turned?.observe(place);
 
   let players = o.players;
   let frame: Frame | null = null;
@@ -106,8 +130,9 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
 
   function drawPlayers() {
     const turn = frame?.timer?.player ?? null;
-    // В игре на двоих свои очки всегда справа.
-    const order = duel ? players.toSorted((a, b) => Number(a.id === o.me) - Number(b.id === o.me)) : players;
+    // В игре на двоих свои очки справа, а на боку слева: там поля стоят рядом, и своё ближе к началу.
+    const side = wide ? -1 : 1;
+    const order = duel ? players.toSorted((a, b) => side * (Number(a.id === o.me) - Number(b.id === o.me))) : players;
     list.replaceChildren(...order.map((p) => {
       const li = el('li', [p.online ? '' : 'away', frame?.out.includes(p.id) ? 'out' : '', turn === p.id ? 'turn' : ''].join(' '));
       li.style.setProperty('--c', PLAYER_COLORS[p.color] ?? '#fff');
@@ -143,9 +168,12 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     const t = frame?.timer;
     status.classList.toggle('empty', !t && o.mode === 'realtime');
     clock.hidden = !t;
+    // Пара секунд на анимацию - не время игрока. Место оставляем, чтобы строка не прыгала.
+    if (over) clock.style.visibility = t && t.total <= 5_000 ? 'hidden' : '';
     if (!t) return;
     const left = t.held ? t.left : Math.max(0, t.left - (performance.now() - timerAt));
     clock.textContent = String(Math.ceil(left / 1000));
+    clock.style.setProperty('--left', `${(left / t.total) * 100}%`);
     clock.classList.toggle('low', !t.held && left <= Math.min(10_000, t.total / 3));
     if (!t.held && left > 0) ticking = window.setTimeout(drawTimer, left % 1000 + 5);
   }
@@ -186,7 +214,8 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       removeEventListener('message', hello);
       clearTimeout(ticking);
       port?.close();
-      box.remove();
+      turned?.disconnect();
+      (wide ? place : box).remove();
     },
   };
 }

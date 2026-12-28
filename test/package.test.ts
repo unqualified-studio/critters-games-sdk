@@ -39,7 +39,11 @@ describe('архив', () => {
   });
   it('game.json: значения по умолчанию', () => {
     const base = { id: 'one', version: '1.0.0', sdk: 1, title: 'Т', rules: 'П', players: { min: 1, max: 1 }, mode: 'turns', color: '#ABCDEF' };
-    expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, robot: false, about: '', color: '#abcdef' });
+    expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, robot: false, fullscreen: false, orientation: 'portrait', about: '', color: '#abcdef' });
+    expect(parseManifest({ ...base, fullscreen: true }).manifest!.fullscreen).toBe(true);
+    expect(parseManifest({ ...base, fullscreen: 'да' }).errors).toHaveLength(1);
+    expect(parseManifest({ ...base, orientation: 'landscape' }).manifest!.orientation).toBe('landscape');
+    expect(parseManifest({ ...base, orientation: 'боком' }).errors).toHaveLength(1);
     expect(parseManifest({ ...base, sdk: 2, color: 'red', metrics: { X: {} } }).errors).toHaveLength(3);
   });
 });
