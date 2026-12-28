@@ -44,7 +44,7 @@ function create(name: string | undefined) {
   writeFileSync(manifest, `${JSON.stringify({ ...json, id: name }, null, 2)}\n`);
   writeFileSync(join(target, 'package.json'), `${JSON.stringify({
     name, private: true, type: 'module',
-    scripts: { dev: 'critters dev', check: 'critters check', pack: 'critters pack', typecheck: 'tsc --noEmit' },
+    scripts: { dev: 'critters dev', check: 'critters check', pack: 'critters pack', demo: 'critters demo', typecheck: 'tsc --noEmit' },
     dependencies: { '@critters/sdk': option('sdk') ?? nearby(target), react: '^19', 'react-dom': '^19' },
     devDependencies: { '@types/bun': pkg.devDependencies['@types/bun'], '@types/react': '^19', '@types/react-dom': '^19', typescript: pkg.devDependencies.typescript },
   }, null, 2)}\n`);
@@ -91,8 +91,8 @@ try {
   } else if (command === 'demo') {
     const { buildDemo } = await import('../simulator/demo-build.ts');
     const out = join(dir, 'dist', 'demo');
-    await buildDemo(await verified(), out);
-    console.log(`\nСтраница: ${out}`);
+    const files = await buildDemo(await verified(), out);
+    console.log(`\nСтраница: ${out}\nФайлы: ${files.join(', ')}`);
   } else if (command === 'publish') {
     const url = process.env.CRITTERS_URL?.replace(/\/+$/, '');
     const token = process.env.CRITTERS_TOKEN;
