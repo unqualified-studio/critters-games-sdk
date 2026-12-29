@@ -4,7 +4,7 @@ type Fan = { x: number; row: number; look: number; team: number; seed: number; j
 const ROWS = 6, CELL = 72, LOOKS = 9;
 const NIGHT = [40, 44, 84];
 const SKIN = ['#f3b58d', '#c5835a', '#f8cfb0', '#8d5a3c', '#e8b088'], HAIR = ['#38211a', '#d9a441', '#7a2f2a', '#20222e', '#b9bccb', '#a35b2a'];
-const SHIRT = ['#6f7bd0', '#4f9a94', '#a8648f', '#c08a52', '#7a6bb8', '#5d86b5'];
+const SHIRT = ['#6b7191', '#5f6b80', '#77738c', '#7b7a84', '#666c88', '#6d7c90'];
 /** Чем дальше ряд, тем сильнее он тонет в темноте. */
 const dim = (hex: string, row: number, more = 0) => {
   const k = Math.min(0.9, 0.42 + row * 0.085 + more), n = parseInt(hex.slice(1), 16);
@@ -118,8 +118,8 @@ export class Backdrop {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     const glow = g.createRadialGradient(w / 2, floor, 10, w / 2, floor, Math.max(w, 420) * 0.8);
-    glow.addColorStop(0, '#4b4688');
-    glow.addColorStop(0.55, '#2a2c56');
+    glow.addColorStop(0, '#454a66');
+    glow.addColorStop(0.55, '#282c42');
     glow.addColorStop(1, 'rgb(24 27 46 / 0)');
     g.fillStyle = glow;
     g.fillRect(0, 0, w, h);
@@ -150,15 +150,15 @@ export class Backdrop {
     }
     // Ограждение перед первым рядом, дальше темнота зала.
     const rail = floor + 6, night = g.createLinearGradient(0, rail, 0, rail + 130);
-    night.addColorStop(0, '#2b3060');
-    night.addColorStop(0.12, '#23274f');
+    night.addColorStop(0, '#2a2f45');
+    night.addColorStop(0.12, '#22263a');
     night.addColorStop(1, '#141724');
     g.fillStyle = night;
     g.fillRect(0, rail, w, h - rail);
-    g.fillStyle = '#4b5391';
+    g.fillStyle = '#5a6180';
     g.fillRect(0, rail, w, 4);
     // Первые ряды перед рингом: видно только затылки.
-    if (h > w) for (const [row, tone] of ['#2a305e', '#1d2246'].entries()) {
+    if (h > w) for (const [row, tone] of ['#2a2f47', '#1d2134'].entries()) {
       const size = w / (5.6 - row), y = h - size * (1.5 - row * 0.75), blob = (draw: () => void) => { g.beginPath(); draw(); g.fill(); };
       g.fillStyle = tone;
       for (let i = -1; i < 7; i++) {
@@ -172,7 +172,7 @@ export class Backdrop {
     }
     // Лучи прожекторов.
     g.globalCompositeOperation = 'lighter';
-    for (const [i, color] of ['#7f8cff', '#ff9a6c', '#b58bff'].entries()) {
+    for (const [i, color] of ['#c9d2ff', '#fff1d6', '#c9d2ff'].entries()) {
       const top = w * (0.12 + i * 0.38), end = top + (still ? 0 : Math.sin(time * 0.5 + i * 2.1) * w * 0.22), ray = g.createLinearGradient(0, 0, 0, floor + 20);
       ray.addColorStop(0, `${color}42`);
       ray.addColorStop(1, `${color}00`);

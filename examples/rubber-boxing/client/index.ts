@@ -70,7 +70,7 @@ client.onEvent((e: Hit | { k: 'extra' } | { k: 'end' }) => {
   } else if (e.k === 'clash') arena?.burst(e.x, e.y, e.z, e.p * 0.5, ['#ffffff', '#ffd93b']);
   else if (e.k === 'fall') {
     const b = world.state?.b[e.who];
-    if (b) arena?.burst(b.x + b.lx * 1.6, 0.2, b.z + b.lz * 1.6, 1.1, ['#fff4dc', '#e2c894']);
+    if (b) arena?.burst(b.x + b.lx * 1.6, 0.2, b.z + b.lz * 1.6, 1.1, ['#ffffff', '#c3c9d8']);
     arena?.jolt(0.7);
     crowd.flash();
     if (e.who === me) client.haptic('error');

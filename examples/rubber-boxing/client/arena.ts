@@ -45,8 +45,8 @@ export class Arena {
     scene.environmentIntensity = 0.42;
     studio.dispose();
     this.renderer.toneMapping = NeutralToneMapping;
-    scene.add(new HemisphereLight('#e6ebff', '#7a4a6c', 0.75));
-    const sun = new DirectionalLight('#fff0d6', 2.5), rim = new DirectionalLight('#7f8cff', 1.6);
+    scene.add(new HemisphereLight('#eef1ff', '#5a6078', 0.75));
+    const sun = new DirectionalLight('#fff8ec', 2.4), rim = new DirectionalLight('#d5d9e8', 1.2);
     sun.position.set(-4, 13, 6);
     rim.position.set(5, 6, -9);
     sun.castShadow = true;
@@ -67,30 +67,30 @@ export class Arena {
 
   private ring() {
     const { scene, half } = this, wide = half * 2 + 1.1;
-    const base = new Mesh(new RoundedBoxGeometry(wide, 1.1, wide, 3, 0.18), mat('#f0561d'));
+    const base = new Mesh(new RoundedBoxGeometry(wide, 1.1, wide, 3, 0.18), mat('#3b4157'));
     base.position.y = -0.58;
     const canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 });
     const g = canvas.getContext('2d')!;
     const glow = g.createRadialGradient(512, 512, 60, 512, 512, 720);
-    glow.addColorStop(0, '#fff3da');
-    glow.addColorStop(0.55, '#f0d9ae');
-    glow.addColorStop(1, '#cf9d6a');
+    glow.addColorStop(0, '#dcdbd6');
+    glow.addColorStop(0.55, '#c6c5c1');
+    glow.addColorStop(1, '#9b9b9c');
     g.fillStyle = glow;
     g.fillRect(0, 0, 1024, 1024);
     g.lineJoin = 'round';
-    g.strokeStyle = '#e8794a';
+    g.strokeStyle = '#a4a4a5';
     g.lineWidth = 14;
     g.strokeRect(66, 66, 892, 892);
     g.beginPath();
     g.arc(512, 512, 262, 0, 7);
-    g.fillStyle = '#ef6a35';
+    g.fillStyle = '#b0b0b0';
     g.fill();
     g.lineWidth = 12;
-    g.strokeStyle = '#fff3da';
+    g.strokeStyle = '#d8d7d3';
     g.beginPath();
     g.arc(512, 512, 236, 0, 7);
     g.stroke();
-    g.fillStyle = g.strokeStyle = '#fff3da';
+    g.fillStyle = g.strokeStyle = '#d8d7d3';
     g.lineWidth = 30;
     g.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -112,7 +112,7 @@ export class Arena {
     q.font = '900 74px Critters, system-ui, sans-serif';
     q.textAlign = 'center';
     q.textBaseline = 'middle';
-    q.fillStyle = '#fff3da';
+    q.fillStyle = '#ffffff';
     q.fillText('РЕЗИНОВЫЙ БОКС', 512, 52, 1000);
     const text = new CanvasTexture(sign);
     text.colorSpace = SRGBColorSpace;
@@ -126,7 +126,7 @@ export class Arena {
     this.bulbs.frustumCulled = false;
     scene.add(this.bulbs);
 
-    const edge = half + 0.12, pads = ['#ff4f4a', '#ffffff', '#3f8cff', '#ffffff'];
+    const edge = half + 0.12, pads = ['#f4f5f9', '#4a5168', '#f4f5f9', '#4a5168'];
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x = 0, z = 0], i) => {
       const post = new Mesh(new CylinderGeometry(0.13, 0.13, 1.5, 14), mat('#39405e', 0.4));
       post.position.set(x * edge, 0.72, z * edge);
@@ -135,7 +135,7 @@ export class Arena {
       pad.castShadow = post.castShadow = true;
       scene.add(post, pad);
       const [nx = 0, nz = 0] = [[1, -1], [1, 1], [-1, 1], [-1, -1]][i]!;
-      for (const [y, color] of [[0.45, '#3f8cff'], [0.82, '#ffffff'], [1.18, '#ff4f4a']] as const) {
+      for (const [y, color] of [[0.45, '#7d859c'], [0.82, '#ffffff'], [1.18, '#ffffff']] as const) {
         const line = new CatmullRomCurve3(Array.from({ length: 9 }, (_, k) => new Vector3(x * edge + ((nx - x) * edge * k) / 8, y, z * edge + ((nz - z) * edge * k) / 8)));
         const mesh = new Mesh(new TubeGeometry(line, 48, 0.045, 6), mat(color, 0.5));
         scene.add(mesh);
@@ -215,7 +215,7 @@ export class Arena {
     camera.lookAt(view.x + sx, 0.95 + sy, view.z);
 
     const place = new Matrix4(), tint = new Color();
-    for (let i = 0; i < this.bulbs.count; i++) this.bulbs.setColorAt(i, tint.set((i + (calm ? 0 : Math.floor(time * 5))) % 3 ? '#a8481d' : '#fff1b8'));
+    for (let i = 0; i < this.bulbs.count; i++) this.bulbs.setColorAt(i, tint.set((i + (calm ? 0 : Math.floor(time * 5))) % 3 ? '#666e88' : '#fff6d8'));
     this.bulbs.instanceColor!.needsUpdate = true;
     this.party -= dt;
     if (this.party > 0) for (let i = 0; i < 2; i++) {

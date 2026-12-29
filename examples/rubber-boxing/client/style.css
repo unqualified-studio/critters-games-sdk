@@ -32,7 +32,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .right .plate small { left: 0; right: 50px; text-align: right; }
 .names small { opacity: 1; }
 /* Табло с лампочками по краю. */
-.board { --line: 0px; margin-top: -8px; padding: 9px; border: 3px solid var(--edge); border-radius: 13px; background: radial-gradient(circle, #fff1b8 2px, #a8481d 2.6px, transparent 3px) 0 0 / 9px 9px round, #f0561d; box-shadow: 0 4px 0 var(--edge); }
+.board { --line: 0px; margin-top: -8px; padding: 9px; border: 3px solid var(--edge); border-radius: 13px; background: radial-gradient(circle, #fff1b8 2px, #666e88 2.6px, transparent 3px) 0 0 / 9px 9px round, #3b4157; box-shadow: 0 4px 0 var(--edge); }
 .board span { display: block; min-width: 54px; padding: 3px 5px 4px; border-radius: 6px; background: #1b1420; color: #ffd93b; font-size: 1.95rem; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 .hurry span { color: #ff5a4a; animation: beat 1s infinite; }
 @keyframes beat { 0%, 40% { scale: 1; } 12% { scale: 1.12; } }
@@ -45,11 +45,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .shout.on { opacity: 1; animation: slam .35s ease-out; }
 @keyframes slam { from { transform: scale(2.2); opacity: 0; } 60% { transform: scale(.92); } }
 
-/* Стик: кольцо как у табло, ручка цвета своего бойца. Точка отсчёта - середина стика. */
+/* Стик: прозрачный белый. Тонкая тень держит его видимым и на светлом полу. Точка отсчёта - середина стика. */
 .stick { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 92px); width: 0; height: 0; pointer-events: none; }
-.stick > * { position: absolute; border: 3px solid var(--edge); border-radius: 50%; }
-.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, #f0561d 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .94; }
-.stick b { inset: -30px; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .75) 0 6px, transparent 8px), linear-gradient(rgb(255 255 255 / .22) 50%, transparent 50%) var(--c); box-shadow: 0 4px 0 var(--edge); }
+.stick > * { position: absolute; border-radius: 50%; }
+.stick i { inset: -58px; border: 3px solid rgb(255 255 255 / .5); background: rgb(255 255 255 / .12); box-shadow: 0 0 0 1.5px rgb(20 23 36 / .22), inset 0 0 0 1.5px rgb(20 23 36 / .16); }
+.stick b { inset: -28px; background: rgb(255 255 255 / .62); box-shadow: 0 0 0 1.5px rgb(20 23 36 / .22), 0 2px 8px rgb(20 23 36 / .25); }
 /* Пока игрок не ударил сам, ручка показывает жест: вправо - идёт, потом резко вниз - бьёт. */
 .stick.teach:not(.held) b { animation: teach 3s infinite; }
 @keyframes teach {

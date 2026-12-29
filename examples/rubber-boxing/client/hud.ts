@@ -32,7 +32,6 @@ export function createHud(root: HTMLElement, client: GameClient<Ring>) {
   const shout = put(root, 'p', 'shout');
   shout.setAttribute('role', 'status');
   const stick = put(root, 'div', 'stick teach', '<i></i><b></b>');
-  stick.style.setProperty('--c', PLAYER_COLORS[client.me.color % PLAYER_COLORS.length]!);
   // Имена нужны, только чтобы познакомиться.
   if ((client.frame?.v.t ?? 0) < 60) {
     top.classList.add('names');
