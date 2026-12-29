@@ -11,6 +11,8 @@ export type Manifest = {
   version: string;
   sdk: number;
   title: string;
+  /** Жанр одним-двумя словами. Пустая строка - не указан. */
+  genre: string;
   about: string;
   rules: string;
   /** Что нового в этой версии. Видят администраторы. */
@@ -47,6 +49,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   need(typeof o.version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(o.version), 'version - три числа через точку, например 1.0.0');
   need(o.sdk === SDK_VERSION, `sdk - ${SDK_VERSION}, другие версии эта платформа не знает`);
   const title = str('title', 30);
+  const genre = str('genre', 20, false);
   const about = str('about', 60, false);
   const rules = str('rules', 400);
   const changes = str('changes', 500, false);
@@ -74,7 +77,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   return {
     errors: [],
     manifest: {
-      id: o.id, version: o.version, sdk: o.sdk, title, about, rules, changes, metrics, access,
+      id: o.id, version: o.version, sdk: o.sdk, title, genre, about, rules, changes, metrics, access,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min) },
       robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, color: o.color.toLowerCase(),
     },
