@@ -13,14 +13,16 @@ export const ARM = 1.8;
 
 const WALK = 3;
 /** Повернул резче SHARP радиан - рука пошла в удар. Плавный поворот руку не поднимает. */
-const SHARP = 0.6;
+const SHARP = 0.8;
 /** Сколько секунд рука отдыхает после удара. */
-const REST = 0.7;
+const REST = 1;
+/** За столько секунд ходьбы набирается полный разбег. Меньше MIN_RUN - повернул, но не ударил. */
+const RUN_UP = 1.1, MIN_RUN = 0.35;
 const GRAVITY = 20;
 /** Жёсткость резины и во сколько раз рука может растянуться. */
 const RUBBER = 220, RUBBER_DAMP = 5, MAX_STRETCH = 1.75;
 /** Ближе этого рука ещё не разогналась: удар слабее. */
-const CLOSE = 1.6;
+const CLOSE = 1.4;
 /** Столько секунд после удара боец летит и не управляет собой. Второй раз за это время не попасть. */
 const FLY = 0.5;
 const CEILING = 2.8;
@@ -46,7 +48,7 @@ export type Boxer = {
   sw: number; st: number; force: number;
   /** Куда смотрел перед ударом, на сколько повернул и насколько отставала рука, в радианах. */
   from: number; arc: number; lag: number;
-  /** С какой скоростью шёл перед ударом, от 0 до 1. */
+  /** Разбег от 0 до 1: копится, пока идёт, и весь уходит в удар. */
   run: number;
   /** Сколько секунд рука ещё не готова бить. */
   rest: number;
@@ -69,7 +71,7 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 /** На таком расстоянии бьёт сама перчатка. Ближе достаёт только рука, это слабее. */
 export const BEST_REACH = 2.5;
 /** Насколько ослабли ноги, от 0 до 1. Иначе выгоднее всего было бы убегать. */
-export const weak = (b: Boxer) => clamp((b.calm - 6) / 5, 0, 1);
+export const weak = (b: Boxer) => clamp((b.calm - 7) / 5, 0, 1);
 
 export function placeBoxers(ids: readonly string[]): Ring {
   const half = ids.length > 2 ? 5 : 4.3;
@@ -126,7 +128,7 @@ function fall(b: Boxer) {
   if (lean < 0.05) [b.lx, b.lz, lean] = [Math.sin(b.a), Math.cos(b.a), 1];
   b.lx /= lean;
   b.lz /= lean;
-  b.ux = b.uz = b.sw = b.force = 0;
+  b.ux = b.uz = b.sw = b.force = b.run = 0;
   b.falls++;
   // Каждый раз вставать всё труднее.
   b.down = Math.min(2 + (b.falls - 1) * 0.4, 4);
@@ -153,7 +155,8 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
   } else {
     if (s.phase === 'fight') b.up += DT;
     const push = Math.min(1, Math.hypot(to.x, to.z));
-    const speed = WALK * (1 - 0.35 * b.diz) * (1 - 0.35 * weak(b));
+    // Пока тяжёлая рука летит, ноги почти стоят, а потом её ещё тащить за собой.
+    const speed = WALK * (1 - 0.35 * b.diz) * (1 - 0.55 * weak(b)) * (b.sw ? 0.25 : b.rest > 0 ? 0.8 : 1);
     const want = Math.atan2(to.x, to.z), steering = push > 0.5 && b.hurt > FLY;
     turn(b, want, steering);
     // Канат выстрелил: подошвы скользят, и боец летит.
@@ -162,11 +165,12 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
     b.vx += ((push > 0.1 ? to.x * speed : 0) - b.vx) * grip;
     b.vz += ((push > 0.1 ? to.z * speed : 0) - b.vz) * grip;
 
-    // В ударе корпус разворачивается рывком, а так - неторопливо: на то он и неуклюжий.
-    if (steering) b.w += (wrap(want - b.a) * (b.sw ? 90 : 26) - b.w * (b.sw ? 13 : 7.5)) * DT;
+    // Сначала разворачивается корпус, рука тянется следом.
+    if (steering) b.w += (wrap(want - b.a) * (b.sw ? 48 : 26) - b.w * (b.sw ? 11 : 7.5)) * DT;
     else b.w -= b.w * 4 * DT;
     b.w = clamp(b.w, -14, 14);
-    b.diz = clamp(b.diz - 0.2 * DT, 0, 1);
+    // Голова проходит сама. Но кто долго никого не бьёт, того шатает всё сильнее, пока не упадёт.
+    b.diz = clamp(b.diz + (weak(b) * 0.38 - 0.2) * DT, 0, 1);
     // Чем сильнее кружится голова, тем хуже держится и тем больше шатает.
     const hold = 34 * (1 - 0.6 * b.diz), damp = 5.5 * (1 - 0.5 * b.diz), sway = b.diz * b.diz * 13 * DT;
     b.ux += (-hold * b.lx - damp * b.ux) * DT - (b.vx - oldX) * 0.35 + Math.sin(s.t * 0.085 + index * 2) * sway;
@@ -180,18 +184,22 @@ function walk(s: Ring, b: Boxer, to: Input, index: number) {
   ropes(b, s.half);
 }
 
-/** Удар с поворота. Сила - от того, как круто повернул и с какой скоростью шёл. */
+/** Удар с поворота. Сила - от разбега и от того, как круто повернул. */
 function turn(b: Boxer, want: number, steering: boolean) {
   b.rest = Math.max(0, b.rest - DT);
-  const off = wrap(want - b.a);
-  if (!b.sw && steering && b.rest <= 0 && Math.abs(off) > SHARP) {
+  const off = wrap(want - b.a), sharp = steering && Math.abs(off) > SHARP;
+  if (!b.sw && !sharp) {
+    const going = steering && b.rest <= 0 && Math.hypot(b.vx, b.vz) > WALK * 0.5;
+    b.run = clamp(b.run + (going ? DT / RUN_UP : -DT / 0.5), 0, 1);
+  }
+  if (!b.sw && sharp && b.run < MIN_RUN) b.run = 0;
+  if (!b.sw && sharp && b.rest <= 0 && b.run >= MIN_RUN) {
     // Развернулся ровно назад: крутимся туда, куда уже начали.
     b.sw = Math.abs(off) > 2.9 && Math.abs(b.w) > 0.3 ? Math.sign(b.w) : Math.sign(off);
     const g = b.g[hand(b)]!;
     b.st = b.force = b.arc = 0;
     b.from = b.a;
     b.lag = clamp(around((b.a - Math.atan2(g.x - b.x, g.z - b.z)) * b.sw), 1.2, 3.3);
-    b.run = Math.min(1, Math.hypot(b.vx, b.vz) / WALK * 1.1);
   }
   if (!b.sw) return;
   b.st += DT;
@@ -200,21 +208,21 @@ function turn(b: Boxer, want: number, steering: boolean) {
     b.arc = Math.max(b.arc, Math.min(Math.PI, Math.abs(wrap(want - b.from))));
     b.force = swingForce(b.arc, b.run);
   }
-  if (b.st >= flight(b) + 0.22) stop(b);
+  if (b.st >= flight(b) + 0.2) stop(b);
 }
 
 /** Бьёт дальняя от поворота рука: повернул вправо - летит левая. */
 const hand = (b: Boxer) => (b.sw < 0 ? 1 : 0);
 const around = (a: number) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 /** За сколько секунд перчатка долетит туда, куда повернул боец. Чем длиннее дуга, тем дольше. */
-const flight = (b: Boxer) => 0.28 + (b.lag + b.arc) * 0.045;
+const flight = (b: Boxer) => 0.5 + (b.lag + b.arc) * 0.07;
 
-export const swingForce = (angle: number, run: number) => clamp(0.45 + (angle - SHARP) * 0.43, 0.45, 1.2) * (0.6 + 0.4 * run);
+export const swingForce = (angle: number, run: number) => clamp(0.4 + (angle - SHARP) * 0.42, 0.4, 1.15) * (0.3 + 0.7 * run);
 
 function stop(b: Boxer) {
   // Промахнулся сильным ударом - голова кружится сильнее.
   b.diz = Math.min(0.97, b.diz + b.force * 0.22);
-  b.sw = b.st = b.force = 0;
+  b.sw = b.st = b.force = b.run = 0;
   b.rest = REST;
 }
 
@@ -244,12 +252,12 @@ function swing(b: Boxer, side: number, half: number) {
   const long = Math.hypot(dx, dy, dz) || 1;
   dx /= long; dy /= long; dz /= long;
   g.vy -= GRAVITY * DT;
-  // Перчатка тяжёлая: трогается медленно, разгоняется по дуге, а за линией взгляда летит уже сама.
+  // Перчатка тяжёлая: сначала лежит и натягивает руку, потом отрывается от пола и разгоняется, а за линией взгляда летит уже сама.
   const u = (b.st + DT) / flight(b);
   if (b.sw && side === hand(b) && u < 1.15) {
-    const at = b.from + b.sw * ((b.lag + b.arc) * u ** 1.7 - b.lag), r = 0.8 + (BEST_REACH - 0.8) * Math.min(1, u * 1.15) ** 1.5;
-    const to = [b.x + Math.sin(at) * r - g.x, 1.4 * Math.min(1, u * 1.8) + 0.1 - g.y, b.z + Math.cos(at) * r - g.z] as const;
-    for (const [i, v] of (['vx', 'vy', 'vz'] as const).entries()) g[v] += (clamp(to[i]! * 22, -32, 32) - g[v]) * 0.5;
+    const at = b.from + b.sw * ((b.lag + b.arc) * u ** 2.2 - b.lag), r = 0.8 + (BEST_REACH - 0.8) * Math.min(1, u * 1.15) ** 1.5;
+    const to = [b.x + Math.sin(at) * r - g.x, 0.3 + 1.2 * clamp((u - 0.3) * 2.6, 0, 1) - g.y, b.z + Math.cos(at) * r - g.z] as const;
+    for (const [i, v] of (['vx', 'vy', 'vz'] as const).entries()) g[v] += (clamp(to[i]! * 22, -30, 30) - g[v]) * 0.4;
   }
   if (long > ARM) {
     // Плечо само летит по кругу и тянет перчатку за собой.
@@ -285,7 +293,7 @@ function swing(b: Boxer, side: number, half: number) {
 function punch(s: Ring, by: string, g: Glove, to: string, b: Boxer, out: Hit[]) {
   const hitter = s.b[by]!;
   if (b.down > 0 || b.safe > 0 || g.y < 0.55 || g.y > CEILING) return;
-  const swinging = hitter.sw !== 0 && hitter.g[hand(hitter)] === g && hitter.st > 0.12;
+  const swinging = hitter.sw !== 0 && hitter.g[hand(hitter)] === g && hitter.st > flight(hitter) * 0.45;
   let nx = b.x - g.x, nz = b.z - g.z, k = 1;
   const d = Math.hypot(nx, nz) || 1, reach = BODY_R + GLOVE_R;
   nx /= d; nz /= d;

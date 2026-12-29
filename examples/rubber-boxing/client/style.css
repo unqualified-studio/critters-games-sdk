@@ -48,14 +48,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 /* Стик: кольцо как у табло, ручка цвета своего бойца. Точка отсчёта - середина стика. */
 .stick { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 92px); width: 0; height: 0; pointer-events: none; }
 .stick > * { position: absolute; border: 3px solid var(--edge); border-radius: 50%; }
-.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, #f0561d 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .92; }
+.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, color-mix(in srgb, #ffd93b calc(var(--run, 0) * 100%), #b8431a) 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .94; }
 .stick b { inset: -30px; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .75) 0 6px, transparent 8px), linear-gradient(rgb(255 255 255 / .22) 50%, transparent 50%) var(--c); box-shadow: 0 4px 0 var(--edge); }
-/* Пока игрок не ударил сам, ручка показывает жест: повела вправо и резко вниз. */
-.stick.teach:not(.held) b { animation: teach 2.2s infinite; }
+/* Пока игрок не ударил сам, ручка показывает жест: долго вправо - разбег, потом резко вниз. */
+.stick.teach:not(.held) b { animation: teach 3s infinite; }
 @keyframes teach {
-  0%, 14% { transform: none; }
-  34%, 48% { transform: translate(38px, 0); }
-  56%, 80% { transform: translate(6px, 38px); }
+  0%, 10% { transform: none; }
+  20%, 62% { transform: translate(38px, 0); }
+  70%, 88% { transform: translate(-14px, 36px); }
 }
 @media (max-height: 480px) { .stick { left: calc(var(--safe-left) + 90px); bottom: calc(var(--safe-bottom) + 78px); } }
 @media (max-width: 359px) { .plate { padding: 0 9px 0 48px; } .right .plate { padding: 0 48px 0 9px; } .face { width: 46px; } .hud { gap: 7px; } }

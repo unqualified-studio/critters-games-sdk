@@ -1,7 +1,7 @@
 import { defineRobot } from '@critters/sdk';
 import { type Input, type Ring, wrap } from '../shared/sim.ts';
 
-type Memory = { foe?: string; next?: number; hit?: number; pause?: number; side?: number; turn?: number; dodge?: number; brave?: boolean; armed?: boolean };
+type Memory = { foe?: string; next?: number; hit?: number; pause?: number; side?: number; turn?: number; dodge?: number; brave?: boolean; charge?: number; armed?: boolean };
 
 /** Заходит сбоку, резко поворачивает на соперника, а потом отходит, пока рука отдыхает. */
 export default defineRobot<Ring, Input>({
@@ -17,6 +17,11 @@ export default defineRobot<Ring, Input>({
       m.foe = random() < 0.5 ? near : leader;
       m.next = now + 2500 + random() * 2500;
     }
+    /** Поворачивает плавно, чтобы не ударить раньше времени и не сбить разбег. */
+    const smooth = (to: Input): Input => {
+      const k = Math.min(1, Math.hypot(to.x, to.z)), a = my.a + Math.max(-0.6, Math.min(0.6, wrap(Math.atan2(to.x, to.z) - my.a)));
+      return { x: clamp(Math.sin(a) * k), z: clamp(Math.cos(a) * k) };
+    };
     /** Идти под углом к направлению на соперника. k меньше нуля - от него, не застревая в углу. */
     const go = (id: string, k: number, off = 0): Input => {
       const a = Math.atan2(b[id]!.x - my.x, b[id]!.z - my.z) + off, back = k < 0 ? 0.7 : 0;
@@ -39,15 +44,16 @@ export default defineRobot<Ring, Input>({
     if (m.turn === undefined) {
       m.side = random() < 0.5 ? 1 : -1;
       m.turn = 0.95 + random() * 1.35;
+      m.charge = 0.55 + random() * 0.4;
     }
     const d = far(m.foe), look = Math.atan2(b[m.foe]!.x - my.x, b[m.foe]!.z - my.z);
-    if (d < 3.1 && Math.abs(wrap(look - my.a)) >= m.turn && Math.hypot(my.vx, my.vz) > 1.6) {
-      m.hit = now + 420;
+    if (d < 3.1 && Math.abs(wrap(look - my.a)) >= m.turn && my.run > (m.charge ?? 0.8)) {
+      m.hit = now + 900;
       return go(m.foe, 1);
     }
     // Издали идёт почти прямо, вблизи забирает в сторону. В угол не лезет: меняет сторону.
     if (d < 3.6 && Math.max(Math.abs(my.x), Math.abs(my.z)) > half - 0.5) m.side = Math.sign(wrap(Math.atan2(-my.x, -my.z) - look)) || 1;
-    return go(m.foe, 1, m.side! * (d > 4 ? 0.3 : d > 2.9 ? 0.75 : m.turn + 0.25));
+    return smooth(go(m.foe, 1, m.side! * (d > 4 ? 0.3 : d > 2.9 ? 0.75 : m.turn + 0.25)));
   },
 });
 
