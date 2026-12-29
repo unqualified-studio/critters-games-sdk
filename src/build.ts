@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { type GamePackage, type Image, packGame } from './archive.ts';
+import { type GamePackage, type Image, packGame, shotNames } from './archive.ts';
 import { parseManifest } from './manifest.ts';
 
 export type Built = GamePackage & { zip: Uint8Array };
@@ -45,6 +45,7 @@ export async function buildGame(dir: string, { minify = true } = {}): Promise<Bu
       client: page(manifest.title, client.js, client.css),
       cover: await image(at('assets'), 'cover'),
       icon: await image(at('assets'), 'icon'),
+      shots: await Promise.all(shotNames(readdirSync(at('assets'))).map((name) => image(at('assets'), name))),
     };
     return { manifest, ...game, zip: packGame(raw, game) };
   } finally {
