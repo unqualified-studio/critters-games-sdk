@@ -40,12 +40,14 @@ export async function buildGame(dir: string, { minify = true } = {}): Promise<Bu
         loader: { '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl', '.mp3': 'dataurl', '.ogg': 'dataurl', '.woff2': 'dataurl' },
       }, 'Экран'),
     ]);
+    const pictures = existsSync(at('assets')) ? readdirSync(at('assets')) : [];
     const game = {
       server: server.js,
       client: page(manifest.title, client.js, client.css),
       cover: await image(at('assets'), 'cover'),
+      poster: pictures.some((f) => f.startsWith('poster.')) ? await image(at('assets'), 'poster') : null,
       icon: await image(at('assets'), 'icon'),
-      shots: await Promise.all(shotNames(readdirSync(at('assets'))).map((name) => image(at('assets'), name))),
+      shots: await Promise.all(shotNames(pictures).map((name) => image(at('assets'), name))),
     };
     return { manifest, ...game, zip: packGame(raw, game) };
   } finally {
