@@ -5,14 +5,16 @@ import { type Manifest, parseManifest } from './manifest.ts';
 export const ARCHIVE_BYTES = 20 * 1024 * 1024;
 const UNPACKED_BYTES = 40 * 1024 * 1024;
 const IMAGE_BYTES = 1024 * 1024;
+/** Скриншоты лежат в assets/shot-1, shot-2 и дальше. */
+export const MAX_SHOTS = 6;
 
 export type Image = { type: string; bytes: Uint8Array };
 /** Готовая игра. В архиве всегда одни и те же места: game.json, server/index.js, client/index.html, assets/. */
-export type GamePackage = { manifest: Manifest; server: string; client: string; cover: Image; icon: Image };
+export type GamePackage = { manifest: Manifest; server: string; client: string; cover: Image; icon: Image; shots: Image[] };
 
 const TYPES: Record<string, string> = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' };
 
-export function packGame(raw: Record<string, unknown>, g: Omit<GamePackage, 'manifest'>): Uint8Array {
+export function packGame(raw: Record<string, unknown>, g: Omit<GamePackage, 'manifest' | 'shots'> & { shots?: Image[] }): Uint8Array {
   const utf8 = (s: string) => new TextEncoder().encode(s);
   const ext = (i: Image) => Object.entries(TYPES).find(([, t]) => t === i.type)![0];
   // Одинаковая дата, чтобы из одного кода всегда получался один и тот же архив.
@@ -22,8 +24,12 @@ export function packGame(raw: Record<string, unknown>, g: Omit<GamePackage, 'man
     'client/index.html': utf8(g.client),
     [`assets/cover.${ext(g.cover)}`]: g.cover.bytes,
     [`assets/icon.${ext(g.icon)}`]: g.icon.bytes,
+    ...Object.fromEntries((g.shots ?? []).map((s, i) => [`assets/shot-${i + 1}.${ext(s)}`, s.bytes])),
   }, { level: 9, mtime: new Date('2026-01-01T00:00:00Z') });
 }
+
+/** Имена скриншотов по порядку. Пропуски в номерах не мешают. */
+export const shotNames = (files: string[]) => Array.from({ length: MAX_SHOTS }, (_, i) => `shot-${i + 1}`).filter((name) => files.some((f) => f.split('/').at(-1)!.startsWith(`${name}.`)));
 
 /** Читает чужой архив, поэтому не верит ни размерам, ни именам. */
 export function readGame(zip: Uint8Array): { game: GamePackage; errors: [] } | { game: null; errors: string[] } {
@@ -34,7 +40,7 @@ export function readGame(zip: Uint8Array): { game: GamePackage; errors: [] } | {
   try {
     files = unzipSync(zip, {
       filter(f) {
-        if (!/^(game\.json|server\/index\.js|client\/index\.html|assets\/(cover|icon)\.(svg|png|webp|jpg))$/.test(f.name)) return false;
+        if (!/^(game\.json|server\/index\.js|client\/index\.html|assets\/(cover|icon|shot-[1-6])\.(svg|png|webp|jpg))$/.test(f.name)) return false;
         total += f.originalSize;
         if (total > UNPACKED_BYTES) throw new Error('big');
         return true;
@@ -66,6 +72,6 @@ export function readGame(zip: Uint8Array): { game: GamePackage; errors: [] } | {
       errors.push('game.json: ошибка в записи, это не JSON.');
     }
   }
-  const game = { server: text('server/index.js'), client: text('client/index.html'), cover: image('cover'), icon: image('icon') };
+  const game = { server: text('server/index.js'), client: text('client/index.html'), cover: image('cover'), icon: image('icon'), shots: shotNames(Object.keys(files)).map(image) };
   return errors.length || !manifest ? fail(...errors) : { game: { manifest, ...game }, errors: [] };
 }

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zipSync } from 'fflate';
-import { readGame } from '../src/archive.ts';
+import { packGame, readGame } from '../src/archive.ts';
 import { buildGame } from '../src/build.ts';
 import { checkGame } from '../src/check.ts';
 import { parseManifest } from '../src/manifest.ts';
@@ -32,6 +32,12 @@ describe('архив', () => {
     expect(errors.join('\n')).toContain('server/index.js');
     expect(errors.join('\n')).toContain('assets/cover');
     expect(errors.join('\n')).toContain('id - от 2');
+  });
+  it('скриншоты идут по порядку и необязательны', async () => {
+    const { manifest, zip, ...game } = await buildGame(template('turns'));
+    expect(readGame(zip).game!.shots).toEqual([]);
+    const shots = [1, 2].map((n) => ({ type: 'image/webp', bytes: new Uint8Array([n]) }));
+    expect(readGame(packGame({ ...manifest, hz: undefined }, { ...game, shots })).game!.shots).toEqual(shots);
   });
   it('не распаковывает бомбу', () => {
     const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
