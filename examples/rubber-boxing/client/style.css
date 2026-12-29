@@ -45,20 +45,24 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .shout.on { opacity: 1; animation: slam .35s ease-out; }
 @keyframes slam { from { transform: scale(2.2); opacity: 0; } 60% { transform: scale(.92); } }
 
-/* Перчатка показывает жест: повела вправо и резко вниз. */
-.lesson { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 96px); width: 54px; margin-left: -27px; pointer-events: none; animation: lesson 2.4s infinite; }
-@keyframes lesson {
-  0% { transform: translate(-70px, -20px); opacity: 0; }
-  12% { transform: translate(-70px, -20px); opacity: 1; }
-  46% { transform: translate(44px, -20px); animation-timing-function: ease-in; }
-  60% { transform: translate(24px, 62px) rotate(24deg); opacity: 1; }
-  78%, 100% { transform: translate(24px, 62px) rotate(24deg); opacity: 0; }
+/* Стик: кольцо как у табло, ручка цвета своего бойца. Точка отсчёта - середина стика. */
+.stick { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 92px); width: 0; height: 0; pointer-events: none; }
+.stick > * { position: absolute; border: 3px solid var(--edge); border-radius: 50%; }
+.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, #f0561d 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .92; }
+.stick b { inset: -30px; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .75) 0 6px, transparent 8px), linear-gradient(rgb(255 255 255 / .22) 50%, transparent 50%) var(--c); box-shadow: 0 4px 0 var(--edge); }
+/* Пока игрок не ударил сам, ручка показывает жест: повела вправо и резко вниз. */
+.stick.teach:not(.held) b { animation: teach 2.2s infinite; }
+@keyframes teach {
+  0%, 14% { transform: none; }
+  34%, 48% { transform: translate(38px, 0); }
+  56%, 80% { transform: translate(6px, 38px); }
 }
+@media (max-height: 480px) { .stick { left: calc(var(--safe-left) + 90px); bottom: calc(var(--safe-bottom) + 78px); } }
 @media (max-width: 359px) { .plate { padding: 0 9px 0 48px; } .right .plate { padding: 0 48px 0 9px; } .face { width: 46px; } .hud { gap: 7px; } }
 /* Телефон боком: все таблички в одну строку. */
 @media (max-height: 480px) and (min-width: 560px) { .hud { max-width: none; } .side { grid-auto-flow: column; gap: 12px; } .plate { padding-right: 8px; } .right .plate { padding: 0 60px 0 8px; } .exit { top: calc(var(--safe-top) + 80px); } }
 @media (prefers-reduced-motion: reduce) {
-  .plate, .board span, .shout.on, .lesson { animation: none !important; }
+  .plate, .board span, .shout.on, .stick b { animation: none !important; }
   .over > b { animation-name: fade; transform: translate(-50%, -60%); }
   @keyframes fade { to { opacity: 0; } }
 }

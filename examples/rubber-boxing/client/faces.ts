@@ -23,5 +23,3 @@ const FACES = [
 ];
 
 export const face = (kind: number) => `<svg class="face" viewBox="-42 -68 84 110" aria-hidden="true">${FACES[kind % FACES.length]}</svg>`;
-/** Перчатка, которая показывает жест. */
-export const gloveIcon = '<svg viewBox="-34 -30 66 64" aria-hidden="true"><g stroke="#191a1f" stroke-width="5" stroke-linejoin="round"><path d="M-17 12h26v17h-26z" fill="#fff"/><path d="M-4-24C16-26 27-13 26 2S14 18-4 18-26 11-26-4-16-23-4-24Z" fill="#ff4f4a"/><path d="M-26-2C-32-13-20-20-13-13S-10 4-18 6-24 2-26-2Z" fill="#ff4f4a"/></g></svg>';

@@ -1,6 +1,6 @@
 import { type GameClient, PLAYER_COLORS } from '@critters/sdk/client';
 import { type Ring } from '../shared/sim.ts';
-import { face, gloveIcon } from './faces.ts';
+import { face } from './faces.ts';
 
 const put = (parent: Element, tag: string, cls: string, html = '') => {
   const e = document.createElement(tag);
@@ -31,12 +31,13 @@ export function createHud(root: HTMLElement, client: GameClient<Ring>) {
   exit.onclick = () => client.exit();
   const shout = put(root, 'p', 'shout');
   shout.setAttribute('role', 'status');
-  const lesson = put(root, 'div', 'lesson', gloveIcon);
+  const stick = put(root, 'div', 'stick teach', '<i></i><b></b>');
+  stick.style.setProperty('--c', PLAYER_COLORS[client.me.color % PLAYER_COLORS.length]!);
   // Имена нужны, только чтобы познакомиться.
   if ((client.frame?.v.t ?? 0) < 60) {
     top.classList.add('names');
     setTimeout(() => top.classList.remove('names'), 6000);
-  } else lesson.remove();
+  } else stick.classList.remove('teach');
   root.style.setProperty('--rows', String(Math.ceil(list.length / 2)));
 
   return {
@@ -60,6 +61,7 @@ export function createHud(root: HTMLElement, client: GameClient<Ring>) {
       if (ms) setTimeout(() => { if (shout.textContent === text) shout.classList.remove('on'); }, ms);
     },
     /** Игрок ударил сам: жест можно больше не показывать. */
-    learned: () => lesson.remove(),
+    learned: () => stick.classList.remove('teach'),
+    stick,
   };
 }

@@ -14,8 +14,8 @@ root.innerHTML = '<canvas class="crowd"></canvas><canvas class="ring"></canvas><
 const canvas = root.querySelector<HTMLCanvasElement>('.ring')!, over = root.querySelector<HTMLElement>('.over')!, mine = root.querySelector<SVGElement>('.mine')!;
 
 const client = await connect<Ring>();
-const read = createControls(root.querySelector('.ring')!);
 const hud = createHud(root, client);
+const read = createControls(canvas, hud.stick);
 const me = client.me.id;
 
 const world = createPredictor<Ring, Input>(client, {
