@@ -28,6 +28,13 @@ export type GameClient<V = any> = Devices & {
   exit(): void;
   /** Лучшие результаты одиночных матчей этой игры. null - таблицы сейчас нет. */
   top(): Promise<TopRow[] | null>;
+  /** Есть ли у платформы карточка «Поделиться». */
+  readonly canShare: boolean;
+  /**
+   * Показать карточку с картинкой или видео: игрок сам решит, отправить, сохранить или закрыть.
+   * PNG, JPEG, MP4 или WebM до 45 МБ. true - отправил или сохранил.
+   */
+  share(file: Blob, o?: { text?: string; /** Имя файла без расширения, латиницей. */ name?: string }): Promise<boolean>;
   onFrame(fn: (f: Frame<V>) => void): () => void;
   onEvent(fn: (e: any) => void): () => void;
   /** Любое изменение: кадр, состав, связь или отступы. */
@@ -49,7 +56,8 @@ export function connect<V = any>(): Promise<GameClient<V>> {
       let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0;
       let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
       const tops = new Map<number, (rows: TopRow[] | null) => void>();
-      let canTop = false, asked = 0;
+      const shares = new Map<number, (done: boolean) => void>();
+      let canTop = false, canShare = false, asked = 0;
       const devices = createDevices(send);
       const client: GameClient<V> = {
         ...devices.api,
@@ -72,6 +80,12 @@ export function connect<V = any>(): Promise<GameClient<V>> {
           tops.set(++asked, done);
           send({ t: 'top', id: asked });
         }),
+        get canShare() { return canShare; },
+        share: (file, o = {}) => new Promise((done) => {
+          if (!canShare) return done(false);
+          shares.set(++asked, done);
+          send({ t: 'share', id: asked, file, ...o });
+        }),
         onFrame: on(frames), onEvent: on(events), onChange: on(changes),
       };
       const setFrame = (f: Frame<V>) => {
@@ -93,10 +107,16 @@ export function connect<V = any>(): Promise<GameClient<V>> {
           tops.delete(data.id);
           return;
         }
+        if (data.t === 'shared') {
+          shares.get(data.id)?.(data.done);
+          shares.delete(data.id);
+          return;
+        }
         if (devices.receive(data)) return;
         if (data.t === 'init') {
           devices.allow(data.access);
           canTop = !!data.top;
+          canShare = !!data.share;
           ({ me, players, online, hz } = data);
           if (data.insets) setInsets(data.insets);
           for (const f of data.fonts) document.fonts.add(new FontFace('Critters', f.data, { weight: '100 900', unicodeRange: f.range }));

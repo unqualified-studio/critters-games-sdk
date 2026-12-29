@@ -1,4 +1,4 @@
-import { Match, MATCH_LIMIT_MS } from './engine/match.ts';
+import { Match, matchLimit } from './engine/match.ts';
 import type { Manifest } from './manifest.ts';
 import type { GameDefinition, Player, RobotDefinition } from './types.ts';
 
@@ -28,6 +28,7 @@ export function moduleErrors({ game, robot }: GameModule, info: Manifest): strin
 export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
   const results: CheckResult[] = [];
   const { game, robot } = module;
+  const limit = matchLimit(info);
   const check = (title: string, fn: () => string | void, warning = false) => {
     try {
       const detail = fn();
@@ -119,14 +120,14 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
     const m = start(people(info.players.min));
     const now = playOut(m);
     if (!m.over) return 'Таймера нет, и матч зависнет, если игроки замолчат. Заведите ctx.timer()';
-    if (now >= MATCH_LIMIT_MS) return 'Матч тянется целый час и заканчивается только по пределу платформы';
+    if (now >= limit) return `Матч тянется ${limit / 60_000} мин и заканчивается только по пределу платформы`;
   }, true);
   if (info.robot) {
     check('Роботы доигрывают матч до конца', () => {
       for (let seed = 1; seed <= 3; seed++) {
         const m = start(people(Math.max(2, info.players.min), Math.max(2, info.players.min) - 1), seed);
         const now = playOut(m);
-        if (!m.over || now >= MATCH_LIMIT_MS) return 'Матч с роботом не закончился за час';
+        if (!m.over || now >= limit) return `Матч с роботом не закончился за ${limit / 60_000} мин`;
       }
     });
   }

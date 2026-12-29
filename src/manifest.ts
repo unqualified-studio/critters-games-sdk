@@ -21,6 +21,8 @@ export type Manifest = {
   /** Можно ли играть одному с роботом. */
   robot: boolean;
   mode: 'turns' | 'realtime';
+  /** Сколько минут может длиться матч. Дольше часа - только в одиночной игре. */
+  minutes: number;
   hz: number;
   color: string;
   metrics: Record<string, MetricInfo>;
@@ -29,6 +31,9 @@ export type Manifest = {
 };
 
 export const MAX_PLAYERS = 8;
+/** Обычный предел матча и самый большой, на всю ночь. */
+export const MATCH_MINUTES = 60;
+export const LONG_MINUTES = 12 * 60;
 
 /** Проверяет game.json и сразу называет все ошибки, а не первую. */
 export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } | { manifest: null; errors: string[] } {
@@ -62,6 +67,8 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   need(o.robot === undefined || typeof o.robot === 'boolean', 'robot - true или false');
   need(o.mode === 'turns' || o.mode === 'realtime', 'mode - turns или realtime');
   need(o.hz === undefined || (o.mode === 'realtime' && whole(o.hz, 10, 60)), 'hz - от 10 до 60, только для realtime');
+  need(o.minutes === undefined || whole(o.minutes, 1, MATCH_MINUTES) || (whole(o.minutes, 1, LONG_MINUTES) && p.max === 1 && o.mode === 'turns'),
+    `minutes - от 1 до ${MATCH_MINUTES}, а в одиночной игре с mode: turns до ${LONG_MINUTES}`);
   need(typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color), 'color - цвет вида #7c3cf0');
   const access: Access[] = Array.isArray(o.access) ? o.access : [];
   need(o.access === undefined || (Array.isArray(o.access) && access.every((a) => ACCESS.includes(a)) && new Set(access).size === access.length), `access - список без повторов из: ${ACCESS.join(', ')}`);
@@ -82,7 +89,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
     manifest: {
       id: o.id, version: o.version, sdk: o.sdk, title, genre, about, rules, changes, metrics, access,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min), options },
-      robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, color: o.color.toLowerCase(),
+      robot: o.robot ?? false, mode: o.mode, minutes: o.minutes ?? MATCH_MINUTES, hz: o.hz ?? 60, color: o.color.toLowerCase(),
     },
   };
 }

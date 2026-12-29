@@ -131,7 +131,7 @@ function receive(m: ToPage) {
       return;
     }
     case 'result':
-      if (players.length === 1) for (const s of m.result.standings) best.set(s.id, Math.max(best.get(s.id) ?? 0, s.score));
+      if (players.length === 1 && !m.result.unranked) for (const s of m.result.standings) best.set(s.id, Math.max(best.get(s.id) ?? 0, s.score));
       for (const [id, u] of units) u.el.append(results(m.result, id, players, [['Ещё матч', fresh]]));
   }
 }
