@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zipSync } from 'fflate';
-import { readGame } from '../src/archive.ts';
+import { packGame, readGame } from '../src/archive.ts';
 import { buildGame } from '../src/build.ts';
 import { checkGame } from '../src/check.ts';
 import { parseManifest } from '../src/manifest.ts';
@@ -33,6 +33,12 @@ describe('архив', () => {
     expect(errors.join('\n')).toContain('assets/cover');
     expect(errors.join('\n')).toContain('id - от 2');
   });
+  it('скриншоты идут по порядку и необязательны', async () => {
+    const { manifest, zip, ...game } = await buildGame(template('turns'));
+    expect(readGame(zip).game!.shots).toEqual([]);
+    const shots = [1, 2].map((n) => ({ type: 'image/webp', bytes: new Uint8Array([n]) }));
+    expect(readGame(packGame({ ...manifest, hz: undefined }, { ...game, shots })).game!.shots).toEqual(shots);
+  });
   it('не распаковывает бомбу', () => {
     const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
     expect(errors[0]).toContain('40 МБ');
@@ -42,6 +48,10 @@ describe('архив', () => {
     expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, access: [], robot: false, about: '', color: '#abcdef' });
     expect(parseManifest({ ...base, access: ['microphone', 'camera'] }).manifest!.access).toEqual(['microphone', 'camera']);
     for (const access of ['microphone', ['network'], ['camera', 'camera']]) expect(parseManifest({ ...base, access }).errors[0]).toContain('access');
+    const party = (options: unknown) => parseManifest({ ...base, players: { min: 2, max: 6, options } });
+    expect(party([2, 4, 6]).manifest!.players.options).toEqual([2, 4, 6]);
+    expect(party([4]).manifest!.players.options).toEqual([4]);
+    for (const options of [[4, 2], [2, 2], [2, 8], [1, 2], '2']) expect(party(options).errors[0]).toContain('players.options');
     expect(parseManifest({ ...base, sdk: 2, color: 'red', metrics: { X: {} } }).errors).toHaveLength(3);
   });
 });

@@ -94,12 +94,12 @@ function receive(m: ToPage) {
   switch (m.t) {
     case 'start': {
       fail(null);
-      const { min, max } = m.manifest.players;
+      const { min, max, options } = m.manifest.players;
       document.title = `${m.manifest.title} - симулятор Critters`;
       $('title').textContent = m.manifest.title;
       $('version').textContent = `${m.manifest.id} ${m.manifest.version}`;
       count = m.setup.solo ? 'solo' : String(m.setup.players);
-      const sizes = Array.from({ length: max - min + 1 }, (_, i): [string, string] => [String(min + i), String(min + i)]);
+      const sizes = (options.length ? options : Array.from({ length: max - min + 1 }, (_, i) => min + i)).map((n): [string, string] => [String(n), String(n)]);
       choice('count', m.manifest.robot ? [...sizes, ['solo', 'С роботом']] : sizes, count, (v) => { count = v; fresh(); });
       showChecks(m.checks);
       if (m.run === run) return;
