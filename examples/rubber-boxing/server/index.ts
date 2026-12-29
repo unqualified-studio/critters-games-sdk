@@ -16,7 +16,7 @@ export default defineGame({
     return placeBoxers(ctx.shuffle(ctx.present));
   },
 
-  input: shape({ x: num(-1, 1), z: num(-1, 1), s: num(-1, 1) }),
+  input: shape({ x: num(-1, 1), z: num(-1, 1) }),
   idle: () => ({ ...IDLE }),
 
   step(ctx, s, inputs) {

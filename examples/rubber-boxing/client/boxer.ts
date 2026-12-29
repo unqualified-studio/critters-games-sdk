@@ -1,6 +1,6 @@
 import { Color, CylinderGeometry, Group, type Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { PLAYER_COLORS } from '@critters/sdk/client';
-import { ARM, type Boxer, GLOVE_R, power, weak, wrap } from '../shared/sim.ts';
+import { ARM, type Boxer, GLOVE_R, weak, wrap } from '../shared/sim.ts';
 import { Arm } from './arm.ts';
 import { ball, createHero, gold, type Hero, put, starShape } from './heroes.ts';
 import { Tube } from './tube.ts';
@@ -201,9 +201,9 @@ export class BoxerView {
         const gap = path[k]!.distanceTo(path[k - 1]!);
         if (gap > 0.35) path[k]!.lerp(path[k - 1]!, 1 - 0.35 / gap);
       }
-      fog.opacity += ((awake && !cheer ? smooth(fast, 5, 12) * 0.5 : 0) - fog.opacity) * ease;
+      fog.opacity += ((awake && !cheer ? smooth(fast, 7, 18) * 0.5 : 0) - fog.opacity) * ease;
       // Красный след: такой удар уложит, пора отходить.
-      fog.color.lerp(power(fast) >= 1 ? DANGER : haze, ease);
+      fog.color.lerp(b.force >= 1 ? DANGER : haze, ease);
       trail.mesh.visible = fog.opacity > 0.02;
       if (trail.mesh.visible) trail.bend((k) => GLOVE_R * 0.82 * (1 - k / (TRAIL - 1)));
     });

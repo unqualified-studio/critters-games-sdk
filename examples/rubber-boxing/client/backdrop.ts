@@ -157,6 +157,19 @@ export class Backdrop {
     g.fillRect(0, rail, w, h - rail);
     g.fillStyle = '#4b5391';
     g.fillRect(0, rail, w, 4);
+    // Первые ряды перед рингом: видно только затылки.
+    if (h > w) for (const [row, tone] of ['#2a305e', '#1d2246'].entries()) {
+      const size = w / (5.6 - row), y = h - size * (1.5 - row * 0.75), blob = (draw: () => void) => { g.beginPath(); draw(); g.fill(); };
+      g.fillStyle = tone;
+      for (let i = -1; i < 7; i++) {
+        const x = (i + 0.5 + row * 0.5) * size, top = y + (still ? 0 : Math.sin(time * (1.5 + ((i + 1) % 3) * 0.3) + i * 2 + row) * size * 0.03), hat = (i + row * 2 + 7) % 4;
+        blob(() => g.roundRect(x - size * 0.43, top + size * 0.24, size * 0.86, size * 1.8, size * 0.3));
+        blob(() => g.ellipse(x, top, size * 0.24, size * 0.28, 0, 0, 7));
+        if (hat === 0) { blob(() => g.roundRect(x - size * 0.36, top - size * 0.16, size * 0.72, size * 0.09, 4)); blob(() => g.roundRect(x - size * 0.21, top - size * 0.42, size * 0.42, size * 0.3, 8)); }
+        else if (hat === 1) blob(() => g.arc(x, top - size * 0.34, size * 0.12, 0, 7));
+        else if (hat === 2) for (const s of [-1, 1]) blob(() => g.arc(x + s * size * 0.27, top - size * 0.1, size * 0.11, 0, 7));
+      }
+    }
     // Лучи прожекторов.
     g.globalCompositeOperation = 'lighter';
     for (const [i, color] of ['#7f8cff', '#ff9a6c', '#b58bff'].entries()) {

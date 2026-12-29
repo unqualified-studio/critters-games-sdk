@@ -51,8 +51,6 @@ export type Hero = {
   tall: number;
 };
 
-export const HERO_NAMES = ['Усач', 'Бабуля', 'Панк', 'Рестлер'] as const;
-
 /** Усач, Бабуля, Панк и Рестлер. Цвет игрока у всех на одежде и перчатках. */
 export function createHero(kind: number, color: string): Hero {
   const main = toy(color), dark = toy(new Color(color).multiplyScalar(0.5));

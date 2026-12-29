@@ -1,10 +1,8 @@
-import { type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, RingGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
+import { type BufferAttribute, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, NeutralToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BEST_REACH } from '../shared/sim.ts';
 import { starShape } from './heroes.ts';
 
-const ELEVATION = 0.66;
 const SPARKS = 170;
 const mat = (color: string, roughness = 0.5) => new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.4, clearcoatRoughness: 0.35 });
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,7 +16,6 @@ export class Arena {
   private renderer: WebGLRenderer;
   private sparks: Spark[] = [];
   private stars: InstancedMesh;
-  private reach: { mesh: Mesh; paint: MeshBasicMaterial };
   private ropes: { mesh: Mesh; home: Float32Array; side: number; soft: number }[] = [];
   /** Натяжение каната с каждой стороны: насколько вытянут, как быстро движется и в каком месте. */
   private pull = [0, 1, 2, 3].map(() => ({ out: 0, v: 0, at: 0, held: false, moving: false }));
@@ -66,11 +63,6 @@ export class Arena {
     for (let i = 0; i < SPARKS; i++) this.stars.setColorAt(i, new Color('#fff'));
     this.stars.count = 0;
     scene.add(this.stars);
-    const paint = new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
-    this.reach = { paint, mesh: new Mesh(new RingGeometry(BEST_REACH - 0.08, BEST_REACH + 0.08, 72).rotateX(-Math.PI / 2), paint) };
-    // Тёмная кайма: иначе круг теряется на светлом полу.
-    this.reach.mesh.add(new Mesh(new RingGeometry(BEST_REACH - 0.14, BEST_REACH + 0.14, 72).rotateX(-Math.PI / 2).translate(0, -0.01, 0), new MeshBasicMaterial({ color: '#2a1a2e', transparent: true, opacity: 0.4, depthWrite: false })));
-    scene.add(this.reach.mesh);
   }
 
   private ring() {
@@ -163,15 +155,6 @@ export class Arena {
   jolt(power: number) { if (!calm) this.shake = Math.max(this.shake, power); }
   /** Конфетти победителю. */
   celebrate(colors: readonly string[]) { this.party = calm ? 0 : 3.2; this.colors = [...colors, '#ffffff', '#ffd93b', '#c6f432']; }
-  /** Круг удара под своим бойцом. power - сила замаха: белый только толкнёт, жёлтый отбросит, красный уложит. */
-  aim(x: number, z: number, power: number | null, dt: number) {
-    const { mesh, paint } = this.reach, ease = 1 - Math.exp(-dt * 12);
-    mesh.position.set(x, 0.03, z);
-    paint.opacity += ((power === null ? 0 : power >= 1 ? 1 : power >= 0.4 ? 0.95 : 0.55) - paint.opacity) * ease;
-    paint.color.lerp(new Color(power === null || power < 0.4 ? '#ffffff' : power < 1 ? '#ffb400' : '#e3001f'), ease);
-    mesh.visible = paint.opacity > 0.01;
-  }
-
   /** Кто давит на канаты: сторона 0 - дальняя, дальше по часовой, at - место от -1 до 1, out - насколько вытянул. */
   lean(contacts: readonly { side: number; at: number; out: number }[], dt: number) {
     this.pull.forEach((p, side) => {
@@ -206,6 +189,8 @@ export class Arena {
   draw(spots: readonly { x: number; z: number }[], dt: number, time: number, w: number, h: number, free: number) {
     this.keepUp(dt);
     const { camera, view, half } = this;
+    // Телефон держат вертикально - смотрим круче сверху: ринг занимает больше экрана.
+    const rise = h > w ? 0.86 : 0.66;
     const size = `${w} ${h} ${free}`;
     if (size !== this.size) {
       this.size = size;
@@ -223,10 +208,10 @@ export class Arena {
     view.x += (keep(x, wide) - view.x) * ease;
     view.z += (keep(z, deep) - view.z) * ease;
     const tall = Math.tan((camera.fov * Math.PI) / 360), usable = tall * Math.max(0.35, (h - free) / h);
-    const far = Math.max(view.wide / (tall * camera.aspect), (view.deep * Math.sin(ELEVATION) + 1.75) / usable) + view.deep * Math.cos(ELEVATION) * 0.75;
+    const far = Math.max(view.wide / (tall * camera.aspect), (view.deep * Math.sin(rise) + 1.75) / usable) + view.deep * Math.cos(rise) * 0.75;
     this.shake *= Math.exp(-dt * 7);
     const sx = Math.sin(time * 71) * this.shake * 0.3, sy = Math.cos(time * 83) * this.shake * 0.3;
-    camera.position.set(view.x + sx, 0.95 + Math.sin(ELEVATION) * far + sy, view.z + Math.cos(ELEVATION) * far);
+    camera.position.set(view.x + sx, 0.95 + Math.sin(rise) * far + sy, view.z + Math.cos(rise) * far);
     camera.lookAt(view.x + sx, 0.95 + sy, view.z);
 
     const place = new Matrix4(), tint = new Color();
