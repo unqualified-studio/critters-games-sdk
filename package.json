@@ -19,7 +19,7 @@
     "./build": "./src/build.ts",
     "./check": "./src/check.ts"
   },
-  "files": ["src", "cli", "simulator", "templates", "!templates/*/dist", "README.md"],
+  "files": ["src", "cli", "simulator", "templates", "!templates/*/dist", "art/*-template.png", "README.md"],
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
