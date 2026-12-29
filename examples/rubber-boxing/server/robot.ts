@@ -36,7 +36,7 @@ export default defineRobot<Ring, Input>({
       if (!m.brave) return go(danger, -1);
     }
     if (my.rest > 0) {
-      m.pause = now + (foes.length === 1 ? 500 : 250) + random() * 1100;
+      m.pause = now + (foes.length === 1 ? 900 : 300) + random() * 1100;
       m.turn = undefined;
     }
     if (now < (m.pause ?? 0)) return go(near, far(near) < 3.2 ? -0.75 : 0.3);

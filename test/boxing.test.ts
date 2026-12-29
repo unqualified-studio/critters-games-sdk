@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import game from '../examples/rubber-boxing/server/index.ts';
 import robot from '../examples/rubber-boxing/server/robot.ts';
-import { type Hit, IDLE, type Input, type Ring, placeBoxers, step } from '../examples/rubber-boxing/shared/sim.ts';
+import { type Hit, IDLE, type Input, type Ring, placeBoxers, step, wrap } from '../examples/rubber-boxing/shared/sim.ts';
 import { Match } from '../src/engine/match.ts';
 import { parseManifest } from '../src/manifest.ts';
 
@@ -51,6 +51,28 @@ test('резкий поворот бьёт: средний отбрасывае�
 
 test('рука тяжёлая: летит долго, от удара можно успеть уйти', () => {
   for (const degrees of [60, 90, 150]) expect(turn(degrees).when).toBeWithin(0.65, 1);
+});
+
+test('рука летит коротким путём и не крутится вокруг бойца', () => {
+  for (const degrees of [60, 90, 120, 150, 175]) for (const way of [1, -1]) {
+    const s = placeBoxers(['a', 'b']), a = s.b.a!;
+    s.half = 20;
+    s.b.b!.down = 99;
+    Object.assign(a, { x: 0, z: 0, a: Math.PI / 2 });
+    run(s, { a: { x: 1, z: 0 } }, 1.5);
+    const to = Math.PI / 2 - (degrees * way * Math.PI) / 180, g = a.g[way > 0 ? 0 : 1];
+    const at = () => Math.atan2(g.x - a.x, g.z - a.z);
+    let was = at(), turned = 0, least = 0, most = 0, out = 0;
+    run(s, { a: { x: Math.sin(to), z: Math.cos(to) } }, 1.2, () => {
+      if (a.sw) turned += wrap(at() - was);
+      least = Math.min(least, turned);
+      most = Math.max(most, turned);
+      was = at();
+      out = Math.max(out, (g.x - a.x) * Math.sin(to) + (g.z - a.z) * Math.cos(to));
+    });
+    expect(out).toBeGreaterThan(2.2);
+    expect(most - least).toBeLessThan(Math.PI * 0.8);
+  }
 });
 
 test('сила берётся из разбега: с места удара нет, с короткого не уложить', () => {
