@@ -1,9 +1,11 @@
 import type { Access, Frame, FromGame, GameFont, Haptic, Insets, ScreenPlayer, ToGame, TopRow } from '../types.ts';
 import { type Native, createDevices } from './devices.ts';
+import { type Share, createShare, shareInBrowser } from './share.ts';
 import { CSS } from './style.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
 export type { Native } from './devices.ts';
+export { SHARE_BYTES, type Share, type ShareResult, type Shared, shareInBrowser } from './share.ts';
 export type { Access, Frame, GameFont, Haptic, ScreenPlayer, TopRow } from '../types.ts';
 
 export type MatchMessage = { t: 'act'; a: string; p: unknown } | { t: 'input'; s: number; v: unknown[] };
@@ -32,6 +34,8 @@ export type MatchOptions = {
   onExit(): void;
   /** Таблица лучших для client.top(). */
   top?(): Promise<TopRow[]>;
+  /** Как отправить или сохранить файл из игры. По умолчанию - способами браузера. */
+  share?: Share;
   onHaptic?(k: Haptic): void;
   onError?(message: string): void;
 };
@@ -90,6 +94,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let silent = false;
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
   const devices = createDevices({ field: box, title: o.title, allowed: o.access ?? [], native: o.native, post });
+  const sharing = createShare({ field: box, share: o.share ?? shareInBrowser, post });
 
   const insets = (): Insets => {
     const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(safe);
@@ -110,6 +115,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     draw();
     port?.close();
     devices.reset();
+    sharing.close();
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = ({ data }: MessageEvent<FromGame>) => {
@@ -118,12 +124,13 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       else if (data?.t === 'haptic') o.onHaptic?.(data.k);
       else if (data?.t === 'exit') o.onExit();
       else if (data?.t === 'top') void Promise.resolve(o.top?.()).then((rows) => rows ?? null, () => null).then((rows) => post({ t: 'top', id: data.id, rows }));
+      else if (data?.t === 'share') sharing.open(data);
       else if (data?.t === 'error') o.onError?.(String(data.m));
       else if (data) devices.receive(data);
     };
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
-    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top });
+    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true });
   }
   addEventListener('message', hello);
   iframe.src = o.src;
@@ -166,6 +173,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     active: devices.active,
     destroy() {
       devices.destroy();
+      sharing.close();
       removeEventListener('message', hello);
       clearTimeout(waiting);
       resize.disconnect();

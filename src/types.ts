@@ -29,6 +29,8 @@ export type Ctx = {
   saved(player: string): unknown;
   /** Запомнить до 4 КБ об игроке. Запишется, когда матч закончится. */
   save(player: string, data: unknown): void;
+  /** Этот матч не попадёт в таблицу лучших: другой режим, где счёт сравнивать нечестно. */
+  unranked(): void;
   /** Закончить матч. Места посчитаются по scores(). */
   finish(): void;
 };
@@ -96,6 +98,8 @@ export type MatchResult = {
   ms: number;
   metrics: Record<string, { n: number; total: number }>;
   saves: Record<string, unknown>;
+  /** Правила попросили не записывать счёт в таблицу лучших. */
+  unranked?: boolean;
 };
 
 /** Кусок шрифта платформы: файл и буквы, которые в нём есть. */
@@ -125,8 +129,9 @@ export type TopRow = { place: number; name: string; avatar: string; score: numbe
 
 /** Сообщения между платформой и окном игры. */
 export type ToGame =
-  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean }
+  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean; share?: boolean }
   | { t: 'top'; id: number; rows: TopRow[] | null }
+  | { t: 'shared'; id: number; done: boolean }
   | { t: 'insets'; insets: Insets }
   | { t: 'frame'; f: Frame }
   | { t: 'event'; e: unknown }
@@ -142,6 +147,7 @@ export type FromGame =
   | { t: 'haptic'; k: Haptic }
   | { t: 'exit' }
   | { t: 'top'; id: number }
+  | { t: 'share'; id: number; file: Blob; text?: string; name?: string }
   | { t: 'open'; id: number; k: Access; o: unknown }
   | { t: 'close'; id: number }
   | { t: 'next'; id: number }

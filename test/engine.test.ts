@@ -172,3 +172,42 @@ describe('realtime', () => {
     expect(m.frame('p1').scores.p1).toBe(4);
   });
 });
+
+describe('длинный матч и матч мимо таблицы', () => {
+  const H = 60 * 60_000;
+  const night = rules<{ n: number }>();
+  const quiet = night.defineGame({
+    start: () => ({ n: 0 }),
+    actions: { free: night.action((ctx, s) => { s.n = 7; ctx.unranked(); }) },
+    view: (s) => s,
+    scores: (s) => ({ p1: s.n }),
+  });
+  const solo = { players: { min: 1, max: 1 }, metrics: undefined };
+  const begin = (over = {}) => Match.start(quiet, manifest({ ...solo, ...over }), null, { players: people(1), seed: 1, online: ['p1'] }, 0);
+
+  it('без minutes матч идёт час, с minutes - сколько указано', () => {
+    const usual = begin(), long = begin({ minutes: 720 });
+    expect([usual.nextWake(), long.nextWake()]).toEqual([H, 12 * H]);
+    for (const m of [usual, long]) m.tick(H);
+    expect([usual.over, long.over]).toEqual([true, false]);
+    long.tick(12 * H);
+    expect(long.over).toBe(true);
+  });
+
+  it('дольше часа можно только в одиночной игре с ходами', () => {
+    const wrong = (over: object) => parseManifest({ ...manifest(solo), metrics: undefined, hz: undefined, minutes: 720, ...over }).errors;
+    expect(wrong({})).toEqual([]);
+    for (const over of [{ players: { min: 1, max: 2 } }, { mode: 'realtime' }, { minutes: 721 }, { minutes: 0 }, { minutes: 1.5 }]) expect(wrong(over).join()).toContain('minutes');
+  });
+
+  it('unranked доходит до итога и переживает сохранение', () => {
+    const m = begin();
+    m.action('p1', 'free', {}, 5);
+    const again = Match.restore(quiet, manifest(solo), null, m.snapshot(), 5);
+    again.leave('p1', 30_000);
+    expect(again.take().result).toMatchObject({ unranked: true, standings: [{ score: 7 }] });
+    const plain = begin();
+    plain.leave('p1', 30_000);
+    expect(plain.take().result).not.toHaveProperty('unranked');
+  });
+});

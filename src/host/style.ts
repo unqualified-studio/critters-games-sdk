@@ -11,6 +11,11 @@ export const CSS = `
 .crt-ask p { margin: 8px 0 16px; color: #b4b8c2; font-size: .95rem; line-height: 1.35; text-wrap: balance; }
 .crt-ask button { display: block; width: 100%; min-height: 48px; border: 0; border-radius: 99px; background: none; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
 .crt-ask button.yes { background: #c6f432; color: #191a1f; }
+.crt-ask button:disabled { opacity: .55; cursor: default; }
+.crt-share { max-height: calc(100% - 32px); display: flex; flex-direction: column; }
+.crt-share img, .crt-share video { display: block; min-height: 120px; flex: 0 1 auto; width: auto; max-width: 100%; height: min(52vh, 440px); margin: 12px auto 0; border-radius: 16px; background: #000; object-fit: contain; }
+.crt-share p { min-height: 1.35em; margin: 8px 0; }
+.crt-share button { flex: none; min-height: 44px; }
 .crt-ask button:focus-visible { outline: 3px solid #c6f432; outline-offset: 2px; }
 .crt-count { position: absolute; left: 50%; top: 32%; translate: -50% -50%; font-size: 7rem; font-weight: 750; line-height: 1; -webkit-text-stroke: 14px #191a1f; paint-order: stroke fill; pointer-events: none; animation: crt-slam .4s ease-out; }
 .crt-count:empty, .crt-match [hidden] { display: none; }

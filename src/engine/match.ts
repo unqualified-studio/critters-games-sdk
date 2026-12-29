@@ -1,8 +1,8 @@
-import type { Manifest } from '../manifest.ts';
+import { MATCH_MINUTES, type Manifest } from '../manifest.ts';
 import type { Ctx, Frame, GameDefinition, MatchResult, Player, RobotDefinition, RobotTools, Standing } from '../types.ts';
 
-/** Дольше матч не длится: платформа закончит его по текущему счёту. */
-export const MATCH_LIMIT_MS = 60 * 60_000;
+/** Дольше матч не длится: платформа закончит его по текущему счёту. У игр, собранных раньше, minutes нет. */
+export const matchLimit = (info: Manifest) => (info.minutes ?? MATCH_MINUTES) * 60_000;
 /** Сервер подвис: лучше пропустить время, чем проматывать физику рывком. */
 const CATCH_UP_MS = 250;
 const RESUME_MS = 1_000;
@@ -22,6 +22,7 @@ type Saved = {
   metrics: MatchResult['metrics'];
   saves: Record<string, unknown>;
   changed: string[];
+  unranked?: boolean;
 };
 
 export type MatchStart = { players: Player[]; seed: number; /** Кто на связи с первой секунды. */ online: string[]; saves?: Record<string, unknown>; /** realtime: сколько мс ждать перед стартом, пока откроются экраны. */ warmup?: number };
@@ -42,6 +43,7 @@ export type MatchOutput = {
 export class Match {
   private def: GameDefinition;
   private info: Manifest;
+  private limit: number;
   private robot: RobotDefinition | null;
   private s: Saved;
   private wall: number;
@@ -65,6 +67,7 @@ export class Match {
   private constructor(def: GameDefinition, info: Manifest, robot: RobotDefinition | null, saved: Saved, online: string[], wall: number) {
     this.def = def;
     this.info = info;
+    this.limit = matchLimit(info);
     this.robot = robot;
     this.s = saved;
     this.wall = wall;
@@ -183,7 +186,7 @@ export class Match {
       this.alarms(until);
       this.s.clock = until;
     }
-    if (!this.over && this.s.clock >= MATCH_LIMIT_MS) this.finish(false);
+    if (!this.over && this.s.clock >= this.limit) this.finish(false);
   }
 
   /** Когда снова вызвать tick, или null, если без новых ходов ничего не случится. */
@@ -191,7 +194,7 @@ export class Match {
     if (this.over) return null;
     if (this.info.mode === 'realtime') return this.paused ? null : this.wall + Math.max(0, 1000 / this.info.hz - this.behind);
     const t = this.s.timer;
-    const at = Math.min(MATCH_LIMIT_MS, t && !this.held(t) ? t.at : Infinity, ...[...this.thoughts.values()].map((x) => x.at));
+    const at = Math.min(this.limit, t && !this.held(t) ? t.at : Infinity, ...[...this.thoughts.values()].map((x) => x.at));
     return this.wall + Math.max(0, at - this.s.clock);
   }
 
@@ -324,6 +327,7 @@ export class Match {
       ms: Math.round(this.s.clock),
       metrics: this.s.metrics,
       saves: Object.fromEntries(this.s.changed.map((id) => [id, this.s.saves[id]])),
+      ...(this.s.unranked && { unranked: true }),
     };
     this.s.timer = null;
     this.thoughts.clear();
@@ -377,6 +381,7 @@ export class Match {
         match.s.saves[player] = data;
         if (!match.s.changed.includes(player)) match.s.changed.push(player);
       },
+      unranked() { match.s.unranked = true; },
       finish() { if (!match.over) match.finish(false); },
     };
   }
