@@ -63,13 +63,17 @@ function phone(p: ScreenPlayer, i: number, m: ToPage & { t: 'start' }) {
   el.append(tools, screen);
   $('phones').append(el);
   const mood = () => { face.innerHTML = critter(p.color, unit.online ? 'happy' : 'sleep'); };
-  const open = () => mountMatch(screen, {
-    src: `/game?${m.run}`, title: m.manifest.title, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts, access: m.manifest.access,
-    send: (x) => unit.online && later(() => send({ ...x, id: p.id })),
-    onExit: () => send({ t: 'leave', id: p.id }),
-    top: players.length === 1 ? () => top(p.id) : undefined,
-    onError: (text) => { console.error(text); fail(`Экран игры, ${p.name}:\n${text}`); },
-  });
+  const open = () => {
+    const view = mountMatch(screen, {
+      src: `/game?${m.run}`, title: m.manifest.title, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts, access: m.manifest.access,
+      send: (x) => unit.online && later(() => send({ ...x, id: p.id })),
+      onExit: () => send({ t: 'leave', id: p.id }),
+      top: players.length === 1 ? () => top(p.id) : undefined,
+      onError: (text) => { console.error(text); fail(`Экран игры, ${p.name}:\n${text}`); },
+    });
+    view.ping(lag * 2);
+    return view;
+  };
   const line = button(tools, 'Обрыв', () => {
     unit.online = !unit.online;
     line.textContent = unit.online ? 'Обрыв' : 'Вернуть связь';
@@ -166,7 +170,10 @@ for (const tab of document.querySelectorAll<HTMLElement>('[data-tab]')) {
 $('logo').innerHTML = ([[1, 0, 24, 0.7], [2, 62, 24, 0.7], [0, 22, 9, 0.88]] as const)
   .map(([kind, x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})"><g class="buddy buddy-${kind}">${critterShape(kind, 'happy')}</g></g>`).join('');
 $('error').firstElementChild!.innerHTML = puckShape('sad');
-choice('lag', [['0', 'Нет'], ['60', '60'], ['120', '120'], ['250', '250']], '0', (v) => { lag = Number(v); });
+choice('lag', [['0', 'Нет'], ['60', '60'], ['120', '120'], ['250', '250']], '0', (v) => {
+  lag = Number(v);
+  for (const u of units.values()) u.view.ping(lag * 2);
+});
 waiting('Собираем игру…');
 
 function connect() {

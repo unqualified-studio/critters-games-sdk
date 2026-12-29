@@ -14,6 +14,8 @@ export type MatchView = {
   event(e: unknown): void;
   players(list: ScreenPlayer[]): void;
   online(on: boolean): void;
+  /** Сколько мс сообщение идёт до сервера и обратно. Игра покажет это сама, если захочет. */
+  ping(ms: number): void;
   /** Приложение свернули, а страница об этом не узнала, как в Telegram. Микрофон и камера выключатся до возвращения. */
   active(on: boolean): void;
   destroy(): void;
@@ -90,6 +92,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let players = o.players;
   let frame: Frame | null = null;
   let online = true;
+  let delay: number | null = null;
   let port: MessagePort | null = null;
   let silent = false;
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
@@ -131,6 +134,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
     post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true });
+    if (delay !== null) post({ t: 'ping', ms: delay });
   }
   addEventListener('message', hello);
   iframe.src = o.src;
@@ -169,6 +173,10 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       online = on;
       post({ t: 'online', on });
       draw();
+    },
+    ping(ms) {
+      delay = Math.round(ms);
+      post({ t: 'ping', ms: delay });
     },
     active: devices.active,
     destroy() {

@@ -49,6 +49,11 @@ export type GameDefinition<S = any, I = any> = {
   timeout?(ctx: Ctx, state: S): void;
   /** Игрок ушёл насовсем. Если оставшихся меньше players.keep, матч закончится сам. */
   leave?(ctx: Ctx, state: S, player: string): void;
+  /**
+   * Игрока нет: связь пропала или он свернул приложение (gone - true). Прислал первый ход - false. Если эта функция есть, матч в realtime
+   * не ждёт пропавшего: решите, кто играет за него. Не вернётся за 30 секунд - придёт leave.
+   */
+  away?(ctx: Ctx, state: S, player: string, gone: boolean): void;
   /** Что видит этот игрок. Чужие карты и ответы сюда не кладите. */
   view(state: S, player: string): unknown;
   /** Очки каждого. По ним платформа расставляет места, а игра показывает счёт. */
@@ -137,6 +142,7 @@ export type ToGame =
   | { t: 'event'; e: unknown }
   | { t: 'players'; players: ScreenPlayer[] }
   | { t: 'online'; on: boolean }
+  | { t: 'ping'; ms: number }
   | { t: 'opened'; id: number; info: unknown }
   | { t: 'refused'; id: number; reason: AccessReason }
   | { t: 'data'; id: number; d: unknown }

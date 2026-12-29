@@ -16,14 +16,15 @@ export type Predictor<S> = { readonly state: S | null; /** Где рисоват
 
 const SEND_EVERY = 2;
 const MAX_PENDING = 90;
-const SMOOTHING = 0.86;
+/** За это время от поправки сервера остаётся треть. Быстрее - заметны рывки, медленнее - предмет плывёт. */
+const SMOOTH_MS = 400;
 
 /**
  * Своё действие видно сразу, не дожидаясь сервера. Каждый кадр сервера проигрываем вперёд
  * с действиями, которые он ещё не учёл, а расхождение размазываем по нескольким кадрам.
  */
 export function createPredictor<S, I>(client: GameClient<S>, o: Options<S, I>): Predictor<S> {
-  const dt = 1000 / client.hz;
+  const dt = 1000 / client.hz, fade = Math.exp(-dt / SMOOTH_MS);
   const errors = new Map<string, Point>();
   let state: S | null = null;
   let others: Record<string, I> = {};
@@ -60,6 +61,7 @@ export function createPredictor<S, I>(client: GameClient<S>, o: Options<S, I>): 
     let behind = Math.min(t - last, 250);
     while (behind >= dt - 0.01) {
       behind -= dt;
+      if (!client.online) pending = [], unsent = [];
       if (!state || stopped || !client.online) continue;
       const value = o.input(state);
       pending.push({ seq: ++seq, value });
@@ -70,8 +72,8 @@ export function createPredictor<S, I>(client: GameClient<S>, o: Options<S, I>): 
         unsent = [];
       }
       for (const e of errors.values()) {
-        e.x *= SMOOTHING;
-        e.y *= SMOOTHING;
+        e.x *= fade;
+        e.y *= fade;
       }
       advance(value);
     }
