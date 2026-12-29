@@ -32,6 +32,67 @@ export const shareInBrowser: Share = async ({ file, text }, how) => {
   return { done: true, note: 'Файл в загрузках' };
 };
 
+/** Свой плеер: кнопки браузера закрывают половину ролика и в каждом телефоне выглядят по-своему. */
+function player(url: string): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'crt-player';
+  root.innerHTML = `<video playsinline preload="auto"></video>
+    <button type="button" class="crt-play"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="go" d="M17 11.500v25L37 24Z"/><path class="stop" d="M17 12v24M31 12v24"/></svg></button>
+    <input type="range" min="0" max="1000" value="0" aria-label="Перемотка"><span></span>`;
+  const [video, play, line, time] = [...root.children] as [HTMLVideoElement, HTMLButtonElement, HTMLInputElement, HTMLElement];
+  video.src = url;
+  // Телефон пишет ролик на ходу и длину в нём не указывает. Чтобы узнать её, браузеру нужно дойти до конца.
+  let measuring = false, wasPlaying = false;
+  const length = () => (Number.isFinite(video.duration) ? video.duration : 0);
+  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const draw = () => {
+    if (measuring) return;
+    const all = length(), at = all ? Math.min(1, video.currentTime / all) : 0;
+    line.value = String(at * 1000);
+    line.style.setProperty('--at', `${at * 100}%`);
+    time.textContent = `${mmss(video.currentTime)} / ${mmss(all)}`;
+    root.classList.toggle('on', !video.paused);
+    play.ariaLabel = video.paused ? 'Смотреть' : 'Пауза';
+  };
+  const measured = () => {
+    if (!measuring || !length()) return;
+    measuring = false;
+    video.currentTime = 0.01;
+    draw();
+  };
+  video.onloadedmetadata = () => {
+    if (length()) {
+      // iPhone не рисует первый кадр, пока ролик не тронули.
+      video.currentTime = 0.01;
+      return;
+    }
+    measuring = true;
+    video.currentTime = 1e6;
+  };
+  video.ondurationchange = video.onseeked = () => { measured(); draw(); };
+  video.ontimeupdate = video.onplay = video.onpause = video.onended = draw;
+  const frame = () => {
+    if (!root.isConnected) return video.pause();
+    draw();
+    if (!video.paused) requestAnimationFrame(frame);
+  };
+  play.onclick = () => {
+    if (video.paused) void video.play().then(frame, () => {});
+    else video.pause();
+  };
+  line.onpointerdown = () => {
+    wasPlaying = !video.paused;
+    video.pause();
+  };
+  line.oninput = () => { video.currentTime = (Number(line.value) / 1000) * length(); };
+  line.onpointerup = line.onpointercancel = () => {
+    if (wasPlaying) void video.play().then(frame, () => {});
+    wasPlaying = false;
+  };
+  draw();
+  return root;
+}
+
 type Options = { field: HTMLElement; share: Share; post(m: ToGame): void };
 
 /**
@@ -68,7 +129,7 @@ export function createShare({ field, share, post }: Options) {
       return e;
     };
     add('h2', box.ariaLabel);
-    if (video) Object.assign(add('video'), { src: url, controls: true, playsInline: true, preload: 'auto' });
+    if (video) box.append(player(url));
     else Object.assign(add('img'), { src: url, alt: '' });
     const note = add('p');
     note.role = 'status';
