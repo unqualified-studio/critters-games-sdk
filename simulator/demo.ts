@@ -58,7 +58,7 @@ function play(copy?: string) {
     match.connect(ME, true, now());
   } else match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
   view = mountMatch($('match'), {
-    src: 'about:blank', title: manifest.title, mode: manifest.mode, hz: manifest.hz, me: ME, players, fonts,
+    src: 'about:blank', title: manifest.title, mode: manifest.mode, hz: manifest.hz, me: ME, players, fonts, access: manifest.access,
     send(m) {
       if (!match) return;
       if (m.t === 'act') match.action(ME, m.a, m.p, now());

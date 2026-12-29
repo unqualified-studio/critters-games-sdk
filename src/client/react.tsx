@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PLAYER_COLORS } from '../critters.ts';
 import type { Frame, ScreenPlayer } from '../types.ts';
@@ -27,6 +27,19 @@ export function useGame<V>() {
     act: client.act, haptic: client.haptic, exit: client.exit,
     player: (id: string) => players.find((p) => p.id === id),
   };
+}
+
+/** Сколько секунд осталось на таймере матча. null - таймера нет. */
+export function useSecondsLeft(): number | null {
+  const { timer } = useGame();
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const left = client.timeLeft();
+  useEffect(() => {
+    if (!timer || timer.held || left <= 0) return;
+    const next = setTimeout(tick, left % 1000 + 5);
+    return () => clearTimeout(next);
+  });
+  return timer && Math.ceil(left / 1000);
 }
 
 export function useGameEvent<E>(fn: (event: E) => void) {

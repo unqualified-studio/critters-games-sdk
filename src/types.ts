@@ -49,7 +49,7 @@ export type GameDefinition<S = any, I = any> = {
   leave?(ctx: Ctx, state: S, player: string): void;
   /** Что видит этот игрок. Чужие карты и ответы сюда не кладите. */
   view(state: S, player: string): unknown;
-  /** Очки каждого. По ним платформа показывает счёт и расставляет места. */
+  /** Очки каждого. По ним платформа расставляет места, а игра показывает счёт. */
   scores(state: S): Record<string, number>;
 
   /** Только для mode: realtime. Один шаг физики, inputs - последнее действие каждого, кто в игре. */
@@ -101,17 +101,50 @@ export type MatchResult = {
 /** Кусок шрифта платформы: файл и буквы, которые в нём есть. */
 export type GameFont = { data: ArrayBuffer; range: string };
 
+/** Доступы, на которые нужно согласие игрока. Игра перечисляет их в game.json. */
+export type Access = 'microphone' | 'camera' | 'motion' | 'location';
+/**
+ * Почему доступа нет: игрок отказал, на устройстве нет такого датчика,
+ * доступ не указан в game.json, здесь его дать нельзя.
+ */
+export type AccessReason = 'denied' | 'missing' | 'undeclared' | 'unavailable';
+/** Браузер по умолчанию чистит голос и вырезает остальное. Для храпа, свиста и музыки всё это выключают. */
+export type MicrophoneOptions = { echoCancellation?: boolean; noiseSuppression?: boolean; autoGainControl?: boolean };
+/** width - ширина кадра, от 16 до 640. fps - от 1 до 30. */
+export type CameraOptions = { facing?: 'user' | 'environment'; width?: number; fps?: number };
+/** Ускорение вместе с тяжестью, м/с², и наклон в градусах. */
+export type Motion = { x: number; y: number; z: number; alpha: number; beta: number; gamma: number };
+/** Широта, долгота и точность в метрах. */
+export type Place = { lat: number; lon: number; accuracy: number };
+
+/** Сколько пикселей у краёв закрывают чёлка, системные кнопки и полоса жестов. */
+export type Insets = { top: number; right: number; bottom: number; left: number };
+
+/** Строка таблицы лучших. Первые десять мест и сам игрок, если он ниже. */
+export type TopRow = { place: number; name: string; avatar: string; score: number; me: boolean };
+
 /** Сообщения между платформой и окном игры. */
 export type ToGame =
-  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean }
+  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean }
+  | { t: 'top'; id: number; rows: TopRow[] | null }
+  | { t: 'insets'; insets: Insets }
   | { t: 'frame'; f: Frame }
   | { t: 'event'; e: unknown }
   | { t: 'players'; players: ScreenPlayer[] }
-  | { t: 'online'; on: boolean };
+  | { t: 'online'; on: boolean }
+  | { t: 'opened'; id: number; info: unknown }
+  | { t: 'refused'; id: number; reason: AccessReason }
+  | { t: 'data'; id: number; d: unknown }
+  | { t: 'live'; id: number; on: boolean };
 export type FromGame =
   | { t: 'act'; a: string; p: unknown }
   | { t: 'input'; s: number; v: unknown[] }
   | { t: 'haptic'; k: Haptic }
   | { t: 'exit' }
+  | { t: 'top'; id: number }
+  | { t: 'open'; id: number; k: Access; o: unknown }
+  | { t: 'close'; id: number }
+  | { t: 'next'; id: number }
+  | { t: 'awake'; on: boolean }
   | { t: 'error'; m: string };
 export type Haptic = 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error';

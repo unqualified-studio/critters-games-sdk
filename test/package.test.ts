@@ -39,7 +39,9 @@ describe('архив', () => {
   });
   it('game.json: значения по умолчанию', () => {
     const base = { id: 'one', version: '1.0.0', sdk: 1, title: 'Т', rules: 'П', players: { min: 1, max: 1 }, mode: 'turns', color: '#ABCDEF' };
-    expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, robot: false, about: '', color: '#abcdef' });
+    expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, access: [], robot: false, about: '', color: '#abcdef' });
+    expect(parseManifest({ ...base, access: ['microphone', 'camera'] }).manifest!.access).toEqual(['microphone', 'camera']);
+    for (const access of ['microphone', ['network'], ['camera', 'camera']]) expect(parseManifest({ ...base, access }).errors[0]).toContain('access');
     expect(parseManifest({ ...base, sdk: 2, color: 'red', metrics: { X: {} } }).errors).toHaveLength(3);
   });
 });

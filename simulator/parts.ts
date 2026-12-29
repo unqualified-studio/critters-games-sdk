@@ -22,7 +22,7 @@ export const critter = (kind: number, mood?: Mood) => `<svg class="hero" viewBox
 export function results({ standings, metrics }: Pick<MatchResult, 'standings' | 'metrics'>, me: string, players: ScreenPlayer[], buttons: [text: string, fn: () => void][]) {
   const who = (id: string) => players.find((p) => p.id === id)!;
   const winners = standings.filter((s) => s.place === 1);
-  const title = winners.length > 1 ? 'Ничья' : winners[0]?.id === me ? 'Вы победили!' : winners[0] ? `Победа: ${who(winners[0].id).name}` : 'Готово!';
+  const title = standings.length === 1 ? 'Готово!' : winners.length > 1 ? 'Ничья' : winners[0]?.id === me ? 'Вы победили!' : winners[0] ? `Победа: ${who(winners[0].id).name}` : 'Готово!';
   const done = make('div', 'done');
   done.append(make('h2', '', title));
   const podium = make('div', 'podium');

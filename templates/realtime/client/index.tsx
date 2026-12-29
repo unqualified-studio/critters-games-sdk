@@ -1,15 +1,16 @@
 import '@critters/sdk/theme.css';
+import './style.css';
 import { type GameClient, connect, createPredictor } from '@critters/sdk/client';
 import { type Point, type View, H, R, STAR_R, W, move } from '../shared/sim.ts';
 
 const canvas = document.createElement('canvas');
-canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
-document.getElementById('root')!.append(canvas);
+const top = document.createElement('header');
+document.getElementById('root')!.append(top, canvas);
 const g = canvas.getContext('2d')!;
 
 const client: GameClient<View> = await connect<View>();
 let target: Point | null = null;
-let scale = 1, left = 0, top = 0;
+let scale = 1, left = 0, up = 0;
 
 const world = createPredictor<View, Point>(client, {
   step: move,
@@ -22,22 +23,48 @@ const faces = new Map(client.players.map((p) => [p.id, Object.assign(new Image()
 
 const aim = (e: PointerEvent) => {
   const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
-  target = { x: clamp((e.clientX - left) / scale, W), y: clamp((e.clientY - top) / scale, H) };
+  target = { x: clamp((e.clientX - left) / scale, W), y: clamp((e.clientY - canvas.offsetTop - up) / scale, H) };
 };
 canvas.onpointerdown = aim;
 canvas.onpointermove = (e) => e.buttons && aim(e);
 client.onEvent((e) => e.k === 'star' && client.haptic(e.by === client.me.id ? 'success' : 'light'));
 
+// Выход, время и звёзды каждого. Себя показываем первым.
+const exit = Object.assign(document.createElement('button'), { textContent: '×', ariaLabel: 'Выйти из игры', onclick: client.exit });
+const clock = document.createElement('b');
+clock.setAttribute('role', 'timer');
+const list = document.createElement('ul');
+const chips = new Map(client.players.toSorted((a, b) => Number(b.id === client.me.id) - Number(a.id === client.me.id)).map((p) => {
+  const li = document.createElement('li'), stars = document.createElement('b');
+  li.append(Object.assign(new Image(), { src: p.avatar, alt: '' }), Object.assign(document.createElement('span'), { textContent: p.id === client.me.id ? 'Вы' : p.name }), stars);
+  list.append(li);
+  return [p.id, { li, stars }];
+}));
+top.append(exit, list, clock);
+/** Кадров много, а меняется здесь мало: трогаем страницу, только когда текст другой. */
+const set = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
+function drawTop() {
+  const f = client.frame;
+  if (!f) return;
+  for (const [id, { li, stars }] of chips) {
+    set(stars, String(f.scores[id] ?? 0));
+    li.classList.toggle('out', f.out.includes(id));
+  }
+  const s = Math.ceil(client.timeLeft() / 1000);
+  set(clock, f.timer ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+}
+
 (function draw() {
+  drawTop();
   requestAnimationFrame(draw);
-  const dpr = devicePixelRatio, w = innerWidth, h = innerHeight;
+  const dpr = devicePixelRatio, w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== w * dpr || canvas.height !== h * dpr) Object.assign(canvas, { width: w * dpr, height: h * dpr });
   scale = Math.min((w - 24) / W, (h - 24) / H);
   left = (w - W * scale) / 2;
-  top = (h - H * scale) / 2;
+  up = (h - H * scale) / 2;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  g.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * left, dpr * top);
+  g.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * left, dpr * up);
   const court = g.createLinearGradient(0, 0, 0, H);
   court.addColorStop(0, '#3f77ff');
   court.addColorStop(1, '#1546e0');

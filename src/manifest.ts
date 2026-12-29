@@ -1,4 +1,7 @@
+import type { Access } from './types.ts';
+
 export const SDK_VERSION = 1;
+export const ACCESS: readonly Access[] = ['microphone', 'camera', 'motion', 'location'];
 
 export type MetricInfo = { title: string; /** Сумма, среднее на одно событие или доля в процентах. */ type: 'sum' | 'avg' | 'share'; unit?: string };
 
@@ -19,6 +22,8 @@ export type Manifest = {
   hz: number;
   color: string;
   metrics: Record<string, MetricInfo>;
+  /** Что игра попросит у игрока: микрофон, камеру, датчики движения, геопозицию. */
+  access: Access[];
 };
 
 export const MAX_PLAYERS = 8;
@@ -52,6 +57,8 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   need(o.mode === 'turns' || o.mode === 'realtime', 'mode - turns или realtime');
   need(o.hz === undefined || (o.mode === 'realtime' && whole(o.hz, 10, 60)), 'hz - от 10 до 60, только для realtime');
   need(typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color), 'color - цвет вида #7c3cf0');
+  const access: Access[] = Array.isArray(o.access) ? o.access : [];
+  need(o.access === undefined || (Array.isArray(o.access) && access.every((a) => ACCESS.includes(a)) && new Set(access).size === access.length), `access - список без повторов из: ${ACCESS.join(', ')}`);
   const metrics: Manifest['metrics'] = {};
   if (o.metrics !== undefined) {
     const entries = typeof o.metrics === 'object' && o.metrics !== null ? Object.entries<any>(o.metrics) : [];
@@ -67,7 +74,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   return {
     errors: [],
     manifest: {
-      id: o.id, version: o.version, sdk: o.sdk, title, about, rules, changes, metrics,
+      id: o.id, version: o.version, sdk: o.sdk, title, about, rules, changes, metrics, access,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min) },
       robot: o.robot ?? false, mode: o.mode, hz: o.hz ?? 60, color: o.color.toLowerCase(),
     },
