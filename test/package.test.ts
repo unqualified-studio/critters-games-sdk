@@ -39,6 +39,15 @@ describe('архив', () => {
     const shots = [1, 2].map((n) => ({ type: 'image/webp', bytes: new Uint8Array([n]) }));
     expect(readGame(packGame({ ...manifest, hz: undefined }, { ...game, shots })).game!.shots).toEqual(shots);
   });
+  it('poster необязателен и не подменяет cover', async () => {
+    const { manifest, zip, ...game } = await buildGame(template('turns'));
+    expect(readGame(zip).game!.poster).toBeNull();
+    const raw = { ...manifest, hz: undefined }, poster = { type: 'image/webp', bytes: new Uint8Array([7]) };
+    const read = readGame(packGame(raw, { ...game, poster })).game!;
+    expect(read.poster).toEqual(poster);
+    expect(read.cover).toEqual(game.cover);
+    expect(readGame(packGame(raw, { ...game, poster: { ...poster, bytes: new Uint8Array(1024 * 1024 + 1) } })).errors[0]).toContain('assets/poster.webp больше 1 МБ');
+  });
   it('не распаковывает бомбу', () => {
     const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
     expect(errors[0]).toContain('40 МБ');
