@@ -15,6 +15,8 @@ export type GameClient<V = any> = Devices & {
   readonly frame: Frame<V> | null;
   /** Есть ли связь с сервером. */
   readonly online: boolean;
+  /** Сколько мс сообщение идёт до сервера и обратно. null - ещё не измерили. */
+  readonly ping: number | null;
   readonly hz: number;
   /** Отступы от чёлки и системных кнопок. В стилях это --safe-top, --safe-right, --safe-bottom и --safe-left. */
   readonly insets: Insets;
@@ -53,7 +55,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
       const changes = new Set<() => void>();
       const on = <T>(set: Set<T>) => (fn: T) => (set.add(fn), () => void set.delete(fn));
       const send = (m: FromGame) => port.postMessage(m);
-      let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0;
+      let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0, ping: number | null = null;
       let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
       const tops = new Map<number, (rows: TopRow[] | null) => void>();
       const shares = new Map<number, (done: boolean) => void>();
@@ -65,6 +67,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         get players() { return players; },
         get frame() { return frame; },
         get online() { return online; },
+        get ping() { return ping; },
         get hz() { return hz; },
         get insets() { return insets; },
         timeLeft() {
@@ -125,6 +128,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         } else if (data.t === 'frame') setFrame(data.f as Frame<V>);
         else if (data.t === 'players') players = data.players;
         else if (data.t === 'online') online = data.on;
+        else if (data.t === 'ping') ping = data.ms;
         else if (data.t === 'insets') setInsets(data.insets);
         for (const fn of changes) fn();
       };

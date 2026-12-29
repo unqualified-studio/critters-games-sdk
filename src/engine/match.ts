@@ -7,6 +7,14 @@ export const matchLimit = (info: Manifest) => (info.minutes ?? MATCH_MINUTES) * 
 const CATCH_UP_MS = 250;
 const RESUME_MS = 1_000;
 const MAX_QUEUE = 8;
+/** Если ходы не приходят дольше, экран своё уже не наверстает: перестаём засчитывать шаги без него. */
+const LATE_MS = 500;
+/** Экран молчит дольше: его свернули или связь пропала, а соединение этого ещё не заметило. */
+const SILENT_MS = 1_500;
+/** Каждый такой опоздавший шаг не засчитываем: на нём копится запас, который прячет разброс сети. */
+const RESERVE_EVERY = 15;
+/** Столько запас должен пролежать без дела, чтобы мы убрали из него один шаг задержки. */
+const SPARE_MS = 1_500;
 const SAVE_BYTES = 4_096;
 const MAX_ERRORS = 20;
 
@@ -23,6 +31,8 @@ type Saved = {
   saves: Record<string, unknown>;
   changed: string[];
   unranked?: boolean;
+  /** О ком правилам сказали, что его нет. */
+  gone?: string[];
 };
 
 export type MatchStart = { players: Player[]; seed: number; /** Кто на связи с первой секунды. */ online: string[]; saves?: Record<string, unknown>; /** realtime: сколько мс ждать перед стартом, пока откроются экраны. */ warmup?: number };
@@ -62,6 +72,7 @@ export class Match {
   private queues = new Map<string, { seq: number; value: unknown }[]>();
   private received = new Map<string, number>();
   private acks = new Map<string, number>();
+  private pace = new Map<string, { /** Шагов подряд без хода. */ late: number; missed: number; /** Самый короткий запас за последнее время. */ spare: number; steps: number }>();
   private ctx: Ctx;
 
   private constructor(def: GameDefinition, info: Manifest, robot: RobotDefinition | null, saved: Saved, online: string[], wall: number) {
@@ -81,6 +92,7 @@ export class Match {
       state: null, inputs: {}, metrics: {}, saves: init.saves ?? {}, changed: [],
     }, init.online, wall);
     m.s.state = def.start(m.ctx);
+    m.missing();
     if (info.mode === 'realtime') m.hold = init.warmup ?? 0;
     m.think();
     return m;
@@ -137,7 +149,8 @@ export class Match {
     this.queues.set(player, queue);
     for (const [i, value] of values.entries()) {
       const n = (seq as number) + i;
-      if (n <= (this.received.get(player) ?? 0)) continue;
+      // Шаг уже сыгран без этого хода: доигрывать его поздно.
+      if (n <= Math.max(this.received.get(player) ?? 0, this.acks.get(player) ?? 0)) continue;
       this.received.set(player, n);
       queue.push({ seq: n, value });
     }
@@ -151,14 +164,21 @@ export class Match {
       this.queues.delete(player);
       this.received.delete(player);
       this.acks.delete(player);
+      this.pace.delete(player);
     }
     if (on === this.online.has(player)) return;
+    const stood = this.paused;
     if (on) this.online.add(player);
     else this.online.delete(player);
     const t = this.s.timer;
     // Вернулся к своему ходу: даём подумать заново.
     if (on && t?.player === player) t.at = this.s.clock + t.total;
-    if (on && this.info.mode === 'realtime' && !this.paused) this.hold = RESUME_MS;
+    // Вернулся - это когда пришёл первый ход, а не когда открылось соединение.
+    if (!on) this.away(player, true);
+    if (stood && !this.paused) {
+      this.hold = RESUME_MS;
+      this.missing();
+    }
     this.dirty = true;
   }
 
@@ -223,7 +243,24 @@ export class Match {
   }
 
   private get paused() {
-    return this.info.mode === 'realtime' && this.s.players.some((p) => !p.robot && this.s.present.includes(p.id) && !this.online.has(p.id));
+    if (this.info.mode !== 'realtime') return false;
+    const people = this.s.players.filter((p) => !p.robot && this.s.present.includes(p.id));
+    const gone = people.filter((p) => !this.online.has(p.id)).length;
+    // Правила сами знают, что делать с пропавшим: стоим, только если не осталось никого.
+    return gone > 0 && (!this.def.away || gone === people.length);
+  }
+
+  /** Матч идёт, а кого-то нет с самого начала или после перезапуска сервера: говорим о них правилам. */
+  private missing() {
+    for (const p of this.s.players) if (!p.robot && this.s.present.includes(p.id) && !this.online.has(p.id)) this.away(p.id, true);
+  }
+
+  private away(player: string, gone: boolean) {
+    if (this.over || this.info.mode !== 'realtime' || !this.def.away) return;
+    const others = (this.s.gone ?? []).filter((id) => id !== player);
+    if (gone === (others.length < (this.s.gone?.length ?? 0))) return;
+    this.s.gone = gone ? [...others, player] : others;
+    this.def.away(this.ctx, this.s.state, player, gone);
   }
 
   private held(t: Timer) {
@@ -290,10 +327,36 @@ export class Match {
     if (player.robot && this.robot?.steer) return this.robot.steer(this.def.view(this.s.state, id), id, this.tools(id));
     const queue = this.queues.get(id);
     if (queue && queue.length > MAX_QUEUE) queue.splice(0, queue.length - 2);
+    const ack = this.acks.get(id);
+    if (ack !== undefined) this.trim(id, queue ?? []);
     const next = queue?.shift();
-    if (!next) return this.s.inputs[id] ?? this.def.idle!(this.s.state, id);
-    this.acks.set(id, next.seq);
-    return next.value;
+    if (next) {
+      this.acks.set(id, next.seq);
+      this.paceOf(id).late = 0;
+      this.away(id, false);
+      return next.value;
+    }
+    // Ход опоздал: играем шаг с прежним и засчитываем его экрану. Иначе экран посчитает этот шаг ещё раз и убежит вперёд.
+    const p = this.paceOf(id);
+    p.late++;
+    if (ack !== undefined && p.late <= (LATE_MS * this.info.hz) / 1000 && ++p.missed % RESERVE_EVERY !== 0) this.acks.set(id, ack + 1);
+    if (!player.robot && p.late > (SILENT_MS * this.info.hz) / 1000) this.away(id, true);
+    return this.s.inputs[id] ?? this.def.idle!(this.s.state, id);
+  }
+
+  private paceOf(id: string) {
+    let p = this.pace.get(id);
+    if (!p) this.pace.set(id, (p = { late: 0, missed: 0, spare: Infinity, steps: 0 }));
+    return p;
+  }
+
+  /** Запас ходов, который ни разу не понадобился, - это просто лишняя задержка. */
+  private trim(id: string, queue: { seq: number; value: unknown }[]) {
+    const p = this.paceOf(id);
+    p.spare = Math.min(p.spare, queue.length);
+    if (++p.steps < (SPARE_MS * this.info.hz) / 1000) return;
+    if (p.spare > 1) queue.shift();
+    Object.assign(p, { spare: Infinity, steps: 0, missed: 0 });
   }
 
   private think() {

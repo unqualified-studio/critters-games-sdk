@@ -152,7 +152,83 @@ describe('realtime', () => {
     m.input('p1', 1, [{ d: 1 }, { d: 1 }]);
     m.input('p2', 1, [{ d: 5 }]);
     for (let t = 20; t <= 100; t += 20) m.tick(t);
-    expect(m.frame('p1')).toMatchObject({ v: { x: { p1: 5, p2: 0 } }, ack: 2 });
+    // Три последних шага сыграны без хода, но засчитаны: экран не должен считать их ещё раз.
+    expect(m.frame('p1')).toMatchObject({ v: { x: { p1: 5, p2: 0 } }, ack: 5 });
+  });
+
+  it('опоздавший ход не доигрывает, а следующий принимает', () => {
+    const m = make();
+    m.input('p1', 1, [{ d: 1 }]);
+    for (let t = 20; t <= 60; t += 20) m.tick(t);
+    m.input('p1', 2, [{ d: -1 }, { d: -1 }, { d: -1 }]);
+    m.tick(80);
+    expect(m.frame('p1')).toMatchObject({ scores: { p1: 2 }, ack: 4 });
+    m.tick(100);
+    expect(m.frame('p1').scores.p1).toBe(1);
+  });
+
+  it('при долгом молчании перестаёт засчитывать шаги, а потом снова слушает экран', () => {
+    const m = make();
+    m.input('p1', 1, [{ d: 0 }]);
+    for (let t = 20; t <= 2000; t += 20) m.tick(t);
+    const { ack } = m.frame('p1');
+    expect(ack).toBeGreaterThan(20);
+    expect(ack).toBeLessThanOrEqual(26);
+    m.input('p1', 2, Array.from({ length: 60 }, () => ({ d: 1 })));
+    m.tick(2020);
+    expect(m.frame('p1')).toMatchObject({ scores: { p1: 1 }, ack: 60 });
+  });
+
+  it('убирает запас, который не нужен', () => {
+    const m = make();
+    let seq = 0;
+    const send = (n: number) => { m.input('p1', seq + 1, Array.from({ length: n }, () => ({ d: 0 }))); seq += n; };
+    send(6);
+    for (let t = 20; t <= 12_000; t += 20) { m.tick(t); send(1); }
+    // Ещё не сыграно: столько шагов ход ждёт своей очереди.
+    expect(seq - m.frame('p1').ack!).toBeLessThanOrEqual(2);
+  });
+
+  it('с away матч не ждёт пропавшего, но стоит, если пропали все', () => {
+    const log: string[] = [];
+    const race = { ...rt, away: (_c: unknown, _s: unknown, id: string, gone: boolean) => void log.push(`${id} ${gone}`) };
+    const m = Match.start(race, manifest({ mode: 'realtime', hz: 50 }), null, { players: people(3, 1), seed: 1, online: ['p1'] }, 0);
+    expect(log).toEqual(['p2 true']);
+    m.input('p1', 1, [{ d: 1 }]);
+    m.tick(20);
+    expect(m.frame('p1')).toMatchObject({ paused: false, scores: { p1: 1 } });
+    m.connect('p2', true, 20);
+    expect(m.frame('p1').hold).toBe(0);
+    m.input('p2', 1, [{ d: 0 }]);
+    m.input('p1', 2, [{ d: 0 }]);
+    m.tick(40);
+    m.connect('p2', false, 40);
+    m.connect('p1', false, 40);
+    m.tick(500);
+    expect(m.frame('p1')).toMatchObject({ paused: true, scores: { p1: 1 } });
+    m.connect('p1', true, 500);
+    expect(m.frame('p1')).toMatchObject({ paused: false, hold: 1000 });
+    expect(log).toEqual(['p2 true', 'p2 false', 'p2 true', 'p1 true']);
+    // Сервер перезапустился: вернулся второй, а первого ещё нет.
+    const again = Match.restore(race, manifest({ mode: 'realtime', hz: 50 }), null, m.snapshot(), 0);
+    again.connect('p2', true, 0);
+    again.input('p2', 1, [{ d: 0 }]);
+    for (let t = 20; t <= 1020; t += 20) again.tick(t);
+    expect(log.slice(4)).toEqual(['p2 false']);
+  });
+
+  it('away приходит и тому, кто на связи, но молчит', () => {
+    const log: string[] = [];
+    const race = { ...rt, away: (_c: unknown, _s: unknown, id: string, gone: boolean) => void log.push(`${id} ${gone}`) };
+    const m = Match.start(race, manifest({ mode: 'realtime', hz: 50 }), null, { players: people(2), seed: 1, online: ['p1', 'p2'] }, 0);
+    for (let n = 1; n <= 100; n++) {
+      m.input('p1', n, [{ d: 0 }]);
+      m.tick(n * 20);
+    }
+    expect(log).toEqual(['p2 true']);
+    m.input('p2', 1, [{ d: 0 }]);
+    m.tick(2020);
+    expect(log).toEqual(['p2 true', 'p2 false']);
   });
 
   it('стоит, пока кого-то нет, и не проматывает зависание рывком', () => {
