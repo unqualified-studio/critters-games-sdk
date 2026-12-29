@@ -48,9 +48,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 /* Стик: кольцо как у табло, ручка цвета своего бойца. Точка отсчёта - середина стика. */
 .stick { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 92px); width: 0; height: 0; pointer-events: none; }
 .stick > * { position: absolute; border: 3px solid var(--edge); border-radius: 50%; }
-.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, color-mix(in srgb, #ffd93b calc(var(--run, 0) * 100%), #b8431a) 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .94; }
+.stick i { inset: -58px; background: radial-gradient(circle, rgb(27 20 32 / .82) 43px, var(--edge) 43.5px 46px, #f0561d 46.5px); box-shadow: 0 5px 0 var(--edge); opacity: .94; }
 .stick b { inset: -30px; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .75) 0 6px, transparent 8px), linear-gradient(rgb(255 255 255 / .22) 50%, transparent 50%) var(--c); box-shadow: 0 4px 0 var(--edge); }
-/* Пока игрок не ударил сам, ручка показывает жест: долго вправо - разбег, потом резко вниз. */
+/* Пока игрок не ударил сам, ручка показывает жест: вправо - идёт, потом резко вниз - бьёт. */
 .stick.teach:not(.held) b { animation: teach 3s infinite; }
 @keyframes teach {
   0%, 10% { transform: none; }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import game from '../examples/rubber-boxing/server/index.ts';
 import robot from '../examples/rubber-boxing/server/robot.ts';
 import { type Hit, IDLE, type Input, type Ring, placeBoxers, step, wrap } from '../examples/rubber-boxing/shared/sim.ts';
+import { createStick } from '../examples/rubber-boxing/shared/stick.ts';
 import { Match } from '../src/engine/match.ts';
 import { parseManifest } from '../src/manifest.ts';
 
@@ -14,78 +15,88 @@ const run = (s: Ring, inputs: Record<string, Input>, seconds: number, each?: () 
 };
 const start = (n: number, robots = n - 1) => Match.start(game, manifest!, robot, { players: Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: '', color: i, robot: i >= n - robots })), online: ['p1', 'p2'], seed: 3 }, 0);
 
-/** Идёт вправо, поворачивает на столько градусов. Соперник стоит там, куда повернули. */
-const turn = (degrees: number, { walk = 1.3, away = 2.5, foe = {} }: { walk?: number; away?: number; foe?: Partial<Ring['b'][string]> } = {}) => {
-  const s = placeBoxers(['a', 'b']), { a, b } = s.b as Record<'a' | 'b', Ring['b'][string]>, to = Math.PI / 2 - (degrees * Math.PI) / 180;
-  s.half = 9;
-  Object.assign(a, { x: -2.6, z: 0, a: Math.PI / 2 });
-  a.g.forEach((g, i) => Object.assign(g, { x: -3, z: i ? -0.4 : 0.4 }));
-  Object.assign(b, { x: 8, z: -8, down: 99 });
-  run(s, walk ? { a: { x: 1, z: 0 } } : {}, walk || 0.8);
-  Object.assign(b, { x: a.x + Math.sin(to) * away, z: a.z + Math.cos(to) * away, vx: 0, vz: 0, lx: 0, lz: 0, ux: 0, uz: 0, down: 0, calm: 0, hurt: 9, diz: 0, ...foe });
-  b.g.forEach((g, i) => Object.assign(g, { x: b.x + (i ? 0.4 : -0.4), z: b.z + 0.4 }));
-  const from = { x: b.x, z: b.z };
-  let hits = 0, when = 0, t = 0;
-  run(s, { a: { x: Math.sin(to), z: Math.cos(to) } }, 1.3, () => { t += 1 / 60; if (b.hurt === 0 && !hits++) when = t; });
-  return { hits, when, down: b.down > 0, moved: Math.hypot(b.x - from.x, b.z - from.z), high: Math.max(...a.g.map((g) => g.y)) };
+/** Палец ведёт стик по кольцу или прямым мазком, как живая рука. */
+function finger(stick: ReturnType<typeof createStick>, at: { x: number; y: number }, degrees: number, how: 'кольцо' | 'мазок', seconds: number) {
+  const from = { ...at }, a = (degrees * Math.PI) / 180, frames = Math.max(1, Math.round(seconds * 60));
+  let i = 0;
+  return () => {
+    const u = Math.min(1, ++i / frames), e = u * u * (3 - 2 * u);
+    Object.assign(at, how === 'кольцо' ? { x: Math.cos(a * e) * 34, y: Math.sin(a * e) * 34 } : { x: from.x + Math.cos(a) * 80 * e, y: from.y + Math.sin(a) * 80 * e });
+    stick.move(at);
+    return { x: stick.x, z: stick.z };
+  };
+}
+/** Идёт вправо, потом поворачивает пальцем. Соперник стоит там, куда повернули. */
+const turn = (degrees: number, { walk = 1, away = 2.2, how = 'кольцо' as 'кольцо' | 'мазок', seconds = 0.2, foe = {} as Partial<Ring['b'][string]> } = {}) => {
+  const s = placeBoxers(['a', 'b']), { a, b } = s.b as Record<'a' | 'b', Ring['b'][string]>, stick = createStick(), at = { x: 34, y: 0 }, to = (degrees * Math.PI) / 180;
+  s.half = 20;
+  Object.assign(a, { x: 0, z: 0, a: Math.PI / 2 });
+  Object.assign(b, { x: 15, z: 15, down: 99 });
+  stick.down({ x: 0, y: 0 });
+  stick.move(at);
+  run(s, walk ? { a: { x: 1, z: 0 } } : {}, walk || 0.5);
+  const ahead = walk ? 0.4 : 0;
+  Object.assign(b, { x: a.x + ahead + Math.cos(to) * away, z: a.z + Math.sin(to) * away, vx: 0, vz: 0, lx: 0, lz: 0, ux: 0, uz: 0, down: 0, calm: 0, hurt: 9, diz: 0, ...foe });
+  b.g.forEach((g, i) => Object.assign(g, { x: b.x + Math.cos(to) * 0.6 + (i ? 0.3 : -0.3), z: b.z + Math.sin(to) * 0.6 }));
+  const from = { x: b.x, z: b.z }, next = finger(stick, at, degrees, how, seconds);
+  let hits = 0, when = 0, swept = 0, most = 0, least = 0, was: number | null = null, force = 0;
+  for (let i = 1; i <= 80; i++) {
+    step(s, { a: next() });
+    if (b.hurt === 0 && !hits++) when = i / 60;
+    force = Math.max(force, a.force);
+    if (!a.sw) continue;
+    const g = a.g[a.sw > 0 ? 1 : 0], now = Math.atan2(g.x - a.x, g.z - a.z);
+    if (was !== null) swept += wrap(now - was);
+    was = now;
+    most = Math.max(most, swept);
+    least = Math.min(least, swept);
+  }
+  return { hits, when, force, down: b.down > 0, moved: Math.hypot(b.x - from.x, b.z - from.z), arc: most - least };
 };
+const ways = (['кольцо', 'мазок'] as const).flatMap((how) => [0.08, 0.2, 0.35].map((seconds) => ({ how, seconds })));
 
 test('пока боец идёт прямо или плавно поворачивает, перчатки волочатся по полу', () => {
   const s = placeBoxers(['a', 'b']), a = s.b.a!;
   s.b.b!.down = 99;
   Object.assign(a, { x: 0, z: 0 });
   run(s, {}, 1);
-  let top = 0, t = 0;
-  run(s, { get a() { t += 1 / 60; return { x: Math.sin(a.a + 0.4), z: Math.cos(a.a + 0.4) }; } } as Record<string, Input>, 3, () => (top = Math.max(top, a.g[0].y, a.g[1].y)));
-  expect(t).toBeGreaterThan(2);
+  let top = 0;
+  run(s, { get a() { return { x: Math.sin(a.a + 0.4), z: Math.cos(a.a + 0.4) }; } } as Record<string, Input>, 3, () => (top = Math.max(top, a.g[0].y, a.g[1].y)));
   expect(top).toBeLessThan(0.55);
+  for (const way of ways) expect(turn(25, way).force).toBe(0);
 });
 
-test('резкий поворот бьёт: средний отбрасывает, крутой укладывает', () => {
-  expect(turn(30).hits).toBe(0);
-  const middle = turn(80);
-  expect(middle).toMatchObject({ hits: 1, down: false });
-  expect(middle.moved).toBeGreaterThan(0.8);
-  expect(turn(150)).toMatchObject({ hits: 1, down: true });
-});
-
-test('рука тяжёлая: летит долго, от удара можно успеть уйти', () => {
-  for (const degrees of [60, 90, 150]) expect(turn(degrees).when).toBeWithin(0.65, 1);
-});
-
-test('рука летит коротким путём и не крутится вокруг бойца', () => {
-  for (const degrees of [60, 90, 120, 150, 175]) for (const way of [1, -1]) {
-    const s = placeBoxers(['a', 'b']), a = s.b.a!;
-    s.half = 20;
-    s.b.b!.down = 99;
-    Object.assign(a, { x: 0, z: 0, a: Math.PI / 2 });
-    run(s, { a: { x: 1, z: 0 } }, 1.5);
-    const to = Math.PI / 2 - (degrees * way * Math.PI) / 180, g = a.g[way > 0 ? 0 : 1];
-    const at = () => Math.atan2(g.x - a.x, g.z - a.z);
-    let was = at(), turned = 0, least = 0, most = 0, out = 0;
-    run(s, { a: { x: Math.sin(to), z: Math.cos(to) } }, 1.2, () => {
-      if (a.sw) turned += wrap(at() - was);
-      least = Math.min(least, turned);
-      most = Math.max(most, turned);
-      was = at();
-      out = Math.max(out, (g.x - a.x) * Math.sin(to) + (g.z - a.z) * Math.cos(to));
-    });
-    expect(out).toBeGreaterThan(2.2);
-    expect(most - least).toBeLessThan(Math.PI * 0.8);
+test('резкий поворот всегда бьёт, как бы игрок ни вёл палец', () => {
+  for (const way of ways) for (const degrees of [70, 90, 120, 150, -90, -150]) for (const away of [1.4, 2.2]) {
+    // Вплотную медленный мазок не успевает: боец проходит мимо раньше, чем рука.
+    if (way.how === 'мазок' && way.seconds > 0.3 && away < 1.8) continue;
+    const { hits, down } = turn(degrees, { ...way, away });
+    expect({ degrees, away, ...way, hits: hits > 0 }).toEqual({ degrees, away, ...way, hits: true });
+    if (Math.abs(degrees) <= 90) expect(down).toBe(false);
   }
 });
 
-test('сила берётся из разбега: с места удара нет, с короткого не уложить', () => {
-  expect(turn(150, { walk: 0 }).hits).toBe(0);
-  expect(turn(150, { walk: 0.7 })).toMatchObject({ hits: 1, down: false });
+test('чем круче поворот, тем сильнее: средний отбрасывает, почти полный разворот укладывает', () => {
+  const [a, b, c] = [60, 100, 170].map((d) => turn(d));
+  expect(b!.force).toBeGreaterThan(a!.force);
+  expect(c!.force).toBeGreaterThan(b!.force);
+  expect(b).toMatchObject({ down: false });
+  expect(b!.moved).toBeGreaterThan(0.8);
+  expect(c).toMatchObject({ down: true });
 });
 
-test('вплотную рука не успевает разогнаться', () => {
-  expect(turn(150, { away: 1.2 })).toMatchObject({ hits: 1, down: false });
+test('рука тяжёлая: удар видно заранее, с места он слабее', () => {
+  for (const way of ways) for (const degrees of [70, 90, 150]) expect(turn(degrees, way).when).toBeWithin(0.3, 0.9);
+  expect(turn(170, { walk: 0 })).toMatchObject({ down: false });
+  expect(turn(120, { walk: 0 }).force).toBeLessThan(turn(120).force);
+});
+
+test('рука летит за корпусом и не крутится вокруг бойца', () => {
+  for (const way of ways) for (const degrees of [60, 90, 120, 150, 180]) expect(turn(degrees, way).arc).toBeLessThan(Math.PI * 1.25);
 });
 
 test('ослабевшие ноги не держат и от среднего удара', () => {
-  expect(turn(100, { foe: { calm: 20 } }).down).toBe(true);
+  expect(turn(110, { foe: { calm: 20 } }).down).toBe(true);
 });
 
 test('после удара рука отдыхает', () => {
@@ -93,14 +104,9 @@ test('после удара рука отдыхает', () => {
   s.b.b!.down = 99;
   Object.assign(a, { x: 0, z: 0 });
   let swings = 0, was = 0, i = 0;
-  // Полторы секунды идёт, полторы - обратно.
-  run(s, { get a() { return { x: Math.floor(i++ / 90) % 2 ? 1 : -1, z: 0 }; } } as Record<string, Input>, 6, () => { if (a.sw && !was) swings++; was = a.sw; });
-  expect(swings).toBeWithin(1, 4);
-  // А если просто дёргать пальцем, разбега нет и рука не поднимется.
-  run(s, {}, 2);
-  swings = was = i = 0;
-  run(s, { get a() { return { x: Math.floor(i++ / 12) % 2 ? 1 : -1, z: 0 }; } } as Record<string, Input>, 4, () => { if (a.sw && !was) swings++; was = a.sw; });
-  expect(swings).toBe(0);
+  // Дёргает палец туда-сюда пять раз в секунду.
+  run(s, { get a() { return { x: Math.floor(i++ / 12) % 2 ? 1 : -1, z: 0 }; } } as Record<string, Input>, 6, () => { if (a.sw && !was) swings++; was = a.sw; });
+  expect(swings).toBeWithin(1, 6);
 });
 
 test('телефон и сервер считают бой одинаково', () => {

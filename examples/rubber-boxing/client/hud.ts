@@ -40,12 +40,8 @@ export function createHud(root: HTMLElement, client: GameClient<Ring>) {
   } else stick.classList.remove('teach');
   root.style.setProperty('--rows', String(Math.ceil(list.length / 2)));
 
-  let charge = -1;
   return {
     draw(s: Ring) {
-      // Кольцо стика желтеет, пока копится разбег: полное - рука ударит в полную силу.
-      const my = s.b[client.me.id], next = my && !my.sw ? Math.round(my.run * 20) / 20 : 0;
-      if (next !== charge) stick.style.setProperty('--run', String(charge = next));
       const sec = Math.ceil(client.timeLeft() / 1000);
       set(clock, s.phase === 'end' ? '0' : String(sec));
       board.classList.toggle('hurry', s.phase === 'fight' && sec <= 10);
