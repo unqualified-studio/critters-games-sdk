@@ -48,6 +48,10 @@ describe('архив', () => {
     expect(parseManifest(base).manifest).toMatchObject({ players: { keep: 1 }, access: [], robot: false, about: '', color: '#abcdef' });
     expect(parseManifest({ ...base, access: ['microphone', 'camera'] }).manifest!.access).toEqual(['microphone', 'camera']);
     for (const access of ['microphone', ['network'], ['camera', 'camera']]) expect(parseManifest({ ...base, access }).errors[0]).toContain('access');
+    const party = (options: unknown) => parseManifest({ ...base, players: { min: 2, max: 6, options } });
+    expect(party([2, 4, 6]).manifest!.players.options).toEqual([2, 4, 6]);
+    expect(party([4]).manifest!.players.options).toEqual([4]);
+    for (const options of [[4, 2], [2, 2], [2, 8], [1, 2], '2']) expect(party(options).errors[0]).toContain('players.options');
     expect(parseManifest({ ...base, sdk: 2, color: 'red', metrics: { X: {} } }).errors).toHaveLength(3);
   });
 });

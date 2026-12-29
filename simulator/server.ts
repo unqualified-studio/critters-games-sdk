@@ -47,8 +47,8 @@ export async function simulate(dir: string, port: number) {
       built = next;
       module = mod;
       error = null;
-      const { min, max } = built.manifest.players;
-      setup = { players: Math.min(max, Math.max(min, setup.players)), solo: setup.solo && built.manifest.robot };
+      const { min, max, options } = built.manifest.players;
+      setup = { players: options.length && !options.includes(setup.players) ? options[0]! : Math.min(max, Math.max(min, setup.players)), solo: setup.solo && built.manifest.robot };
       begin();
     } catch (err) {
       error = (err as Error).message;

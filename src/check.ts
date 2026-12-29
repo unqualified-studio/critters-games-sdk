@@ -42,7 +42,7 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
   const people = (n: number, robots = 0): Player[] =>
     Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}`, color: i, robot: i >= n - robots }));
   const start = (players: Player[], seed = 7) => Match.start(game, info, robot, { players, seed, online: players.map((p) => p.id) }, 0);
-  const sizes = [...new Set([info.players.min, info.players.max])];
+  const sizes = [...new Set([info.players.min, ...(info.players.options ?? []), info.players.max])];
   const frames = (m: Match) => JSON.stringify(m.players.map((p) => m.frame(p.id)));
   /** Прыгает от события к событию, пока матч не закончится. */
   const playOut = (m: Match, from = 0): number => {
