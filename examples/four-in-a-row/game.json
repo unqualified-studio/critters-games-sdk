@@ -15,5 +15,31 @@
     "moves": { "title": "Ходов в раунде", "type": "avg" },
     "draws": { "title": "Ничьи в раундах", "type": "share" },
     "first": { "title": "Победы того, кто начал", "type": "share" }
+  },
+  "i18n": {
+    "en": {
+      "title": "Four in a Row",
+      "genre": "Puzzle",
+      "about": "Drop critters and build a line",
+      "rules": "Take turns dropping critters into columns. The first to line up four across, down or diagonally wins the round. Play to two wins. You have 30 seconds per move.",
+      "metrics": {
+        "rounds": "Rounds per match",
+        "moves": "Moves per round",
+        "draws": "Drawn rounds",
+        "first": "Wins by the starter"
+      }
+    },
+    "uz": {
+      "title": "Bir qatorda toʻrtta",
+      "genre": "Mantiq",
+      "about": "Jonivorlarni tashlang va qator yigʻing",
+      "rules": "Navbat bilan jonivorlarni ustunlarga tashlang. Toʻrttasini yoniga, tik yoki qiyalab birinchi tergan raundni oladi. Ikki gʻalabagacha oʻynaymiz. Har bir yurishga 30 soniya.",
+      "metrics": {
+        "rounds": "Oʻyindagi raundlar",
+        "moves": "Raunddagi yurishlar",
+        "draws": "Durang raundlar",
+        "first": "Boshlaganning gʻalabalari"
+      }
+    }
   }
 }

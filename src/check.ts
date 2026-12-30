@@ -1,5 +1,5 @@
 import { Match, matchLimit } from './engine/match.ts';
-import type { Manifest } from './manifest.ts';
+import { type Manifest, missingTexts } from './manifest.ts';
 import type { GameDefinition, Player, RobotDefinition } from './types.ts';
 
 export type CheckResult = { title: string; ok: boolean; detail?: string; /** Не ошибка, но стоит посмотреть. */ warning?: boolean };
@@ -39,6 +39,10 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
   };
   check('Модуль устроен правильно', () => moduleErrors(module, info).join('; '));
   if (!results[0]!.ok) return results;
+  check('Тексты в game.json на всех языках', () => {
+    const missing = missingTexts(info);
+    if (missing.length) return `Не хватает: ${missing.join(', ')}`;
+  }, true);
 
   const people = (n: number, robots = 0): Player[] =>
     Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}`, color: i, robot: i >= n - robots }));

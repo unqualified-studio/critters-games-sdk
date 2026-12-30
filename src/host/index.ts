@@ -1,7 +1,9 @@
 import type { Access, Frame, FromGame, GameFont, Haptic, Insets, ScreenPlayer, ToGame, TopRow } from '../types.ts';
+import { DEFAULT_LANG, type Lang } from '../lang.ts';
 import { type Native, createDevices } from './devices.ts';
 import { type Share, createShare, shareInBrowser } from './share.ts';
 import { CSS } from './style.ts';
+import { TEXT } from './text.ts';
 
 export { type Mood, PLAYER_COLORS, critterShape, critterUrl, puckShape } from '../critters.ts';
 export type { Native } from './devices.ts';
@@ -29,6 +31,8 @@ export type MatchOptions = {
   me: string;
   players: ScreenPlayer[];
   fonts?: GameFont[];
+  /** Язык игрока. На нём говорят и окно матча, и сама игра. */
+  lang?: Lang;
   /** access из game.json. Остального игра не получит, даже если попросит. */
   access?: readonly Access[];
   native?: Native;
@@ -65,6 +69,8 @@ const HELLO_MS = 10_000;
  * Один и тот же код работает на платформе и в симуляторе, поэтому игра выглядит там одинаково.
  */
 export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
+  const lang = o.lang ?? DEFAULT_LANG;
+  const t = TEXT[lang];
   if (!document.getElementById('crt-style')) {
     const style = document.createElement('style');
     style.id = 'crt-style';
@@ -84,7 +90,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   news.setAttribute('role', 'status');
   const exit = el('button', '', veil);
   exit.type = 'button';
-  exit.textContent = 'Выйти';
+  exit.textContent = t.exit;
   exit.onclick = o.onExit;
   const count = el('b', 'crt-count', box);
   count.ariaHidden = 'true';
@@ -96,8 +102,8 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let port: MessagePort | null = null;
   let silent = false;
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
-  const devices = createDevices({ field: box, title: o.title, allowed: o.access ?? [], native: o.native, post });
-  const sharing = createShare({ field: box, share: o.share ?? shareInBrowser, post });
+  const devices = createDevices({ field: box, title: o.title, lang, allowed: o.access ?? [], native: o.native, post });
+  const sharing = createShare({ field: box, lang, share: o.share ?? shareInBrowser, post });
 
   const insets = (): Insets => {
     const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(safe);
@@ -133,7 +139,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     };
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
-    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true });
+    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true, lang });
     if (delay !== null) post({ t: 'ping', ms: delay });
   }
   addEventListener('message', hello);
@@ -141,7 +147,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
 
   function draw() {
     const away = players.filter((p) => !p.online && !p.robot && !frame?.out.includes(p.id)).map((p) => p.name);
-    const text = silent ? 'Игра долго не открывается' : !online ? 'Нет связи. Переподключаемся…' : frame?.paused && away.length ? `Ждём: ${away.join(', ')}` : '';
+    const text = silent ? t.slow : !online ? t.offline : frame?.paused && away.length ? t.waiting(away.join(', ')) : '';
     news.textContent = text;
     veil.hidden = !text;
     exit.hidden = !silent;

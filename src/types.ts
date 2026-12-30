@@ -1,3 +1,5 @@
+import type { Lang } from './lang.ts';
+
 /** Игрок, каким его видит игра. id действует только в этом матче: p1, p2 и так далее. */
 export type Player = { id: string; name: string; color: number; robot: boolean };
 
@@ -134,7 +136,7 @@ export type TopRow = { place: number; name: string; avatar: string; score: numbe
 
 /** Сообщения между платформой и окном игры. */
 export type ToGame =
-  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean; share?: boolean }
+  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean; share?: boolean; lang?: Lang }
   | { t: 'top'; id: number; rows: TopRow[] | null }
   | { t: 'shared'; id: number; done: boolean }
   | { t: 'insets'; insets: Insets }

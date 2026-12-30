@@ -11,5 +11,23 @@
   "mode": "realtime",
   "hz": 60,
   "color": "#1f5bff",
-  "metrics": { "stars": { "title": "Звёзд поймано", "type": "sum" } }
+  "metrics": {
+    "stars": { "title": "Звёзд поймано", "type": "sum" }
+  },
+  "i18n": {
+    "en": {
+      "title": "Catch the Star",
+      "genre": "Arcade",
+      "about": "Be the first to collect 5 stars",
+      "rules": "Drag your finger and your piece will follow. Collect 5 stars before anyone else. You have 2 minutes.",
+      "metrics": { "stars": "Stars caught" }
+    },
+    "uz": {
+      "title": "Yulduzni tut",
+      "genre": "Arkada",
+      "about": "Kim 5 ta yulduzni tezroq yigʻadi",
+      "rules": "Barmogʻingizni suring, dona uning ortidan yuguradi. Birinchi boʻlib 5 ta yulduz yigʻing. Vaqt 2 daqiqa.",
+      "metrics": { "stars": "Tutilgan yulduzlar" }
+    }
+  }
 }

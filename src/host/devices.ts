@@ -1,4 +1,6 @@
+import type { Lang } from '../lang.ts';
 import type { Access, AccessReason, CameraOptions, FromGame, MicrophoneOptions, Motion, Place, ToGame } from '../types.ts';
+import { TEXT } from './text.ts';
 
 /**
  * Микрофон, камера, датчики и геопозиция для игры.
@@ -19,17 +21,12 @@ type Session = { kind: Access; options: Record<string, unknown>; stop: Stop | nu
 type Options = {
   field: HTMLElement;
   title: string;
+  lang: Lang;
   allowed: readonly Access[];
   native?: Native;
   post(m: ToGame, move?: Transferable[]): void;
 };
 
-const TEXT: Record<Access, [what: string, why: string]> = {
-  microphone: ['микрофон', 'Игра слышит звук, только пока открыта на экране.'],
-  camera: ['камеру', 'Игра видит изображение, только пока открыта на экране.'],
-  motion: ['датчики движения', 'Игра узнает, как вы наклоняете и двигаете телефон.'],
-  location: ['геопозицию', 'Игра один раз узнает, где вы сейчас.'],
-};
 /** Столько раз за матч можно отказать, дальше игра получает отказ без вопроса. */
 const MAX_REFUSALS = 3;
 const MAX_SESSIONS = 8;
@@ -53,7 +50,8 @@ const reasonOf = (err: unknown): AccessReason => {
 };
 const limit = (v: unknown, min: number, max: number, usual: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v as number)) : usual);
 
-export function createDevices({ field, title, allowed, native = {}, post }: Options) {
+export function createDevices({ field, title, lang, allowed, native = {}, post }: Options) {
+  const t = TEXT[lang];
   const sessions = new Map<number, Session>();
   let shown = true;
   let refusals = 0;
@@ -70,11 +68,11 @@ export function createDevices({ field, title, allowed, native = {}, post }: Opti
     if (agreed.has(key)) return Promise.resolve(true);
     if (dead || refusals >= MAX_REFUSALS) return Promise.resolve(false);
     return new Promise((done) => {
-      const [what, why] = TEXT[kind];
+      const [asks, why] = t.access[kind];
       const box = document.createElement('div');
       box.className = 'crt-ask';
       box.role = 'dialog';
-      box.ariaLabel = `Доступ: ${what}`;
+      box.ariaLabel = asks(title);
       box.tabIndex = -1;
       const add = (tag: string, text: string) => {
         const e = document.createElement(tag);
@@ -89,12 +87,12 @@ export function createDevices({ field, title, allowed, native = {}, post }: Opti
         else refusals++;
         done(yes);
       };
-      add('h2', `«${title}» просит ${what}`);
+      add('h2', asks(title));
       add('p', why);
-      const yes = add('button', 'Разрешить');
+      const yes = add('button', t.allow);
       yes.className = 'yes';
       yes.onclick = () => close(true);
-      add('button', 'Не сейчас').onclick = () => close(false);
+      add('button', t.later).onclick = () => close(false);
       card = { close };
       field.append(box);
       box.focus({ preventScroll: true });

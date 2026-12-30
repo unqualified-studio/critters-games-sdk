@@ -4,6 +4,7 @@ import { type Mood, critterUrl } from '@critters/sdk/client';
 import { Avatar, startGame, useGame, useSecondsLeft } from '@critters/sdk/react';
 import { useEffect } from 'react';
 import { COLS, type View, WIN_ROUNDS, landing } from '../shared/board.ts';
+import { t } from './text.ts';
 
 function Game() {
   const { me, view, player, act, haptic } = useGame<View>();
@@ -21,7 +22,7 @@ function Game() {
     <main>
       <Top />
       <p className={over ? 'news' : ''} role="status" key={over ? 'over' : 'play'}>
-        {!over ? `Раунд ${round} · ${mine ? 'ваш ход' : `ходит ${player(sides[turn]!)?.name}`}` : winner === null ? 'Ничья в раунде' : won ? 'Раунд ваш!' : `Раунд берёт ${player(sides[winner]!)?.name}`}
+        {!over ? t.round(round, mine ? t.yourTurn : t.turnOf(player(sides[turn]!)?.name ?? '')) : winner === null ? t.draw : won ? t.won : t.lost(player(sides[winner]!)?.name ?? '')}
       </p>
       <div className={`board ${mine ? 'open' : ''}`} key={round}>
         {board.map((who, i) => (
@@ -31,7 +32,7 @@ function Game() {
         ))}
         <div className="columns">
           {Array.from({ length: COLS }, (_, col) => (
-            <button key={col} disabled={!mine || landing(board, col) < 0} aria-label={`Столбец ${col + 1}`} onClick={() => act('drop', { col })}>
+            <button key={col} disabled={!mine || landing(board, col) < 0} aria-label={t.column(col + 1)} onClick={() => act('drop', { col })}>
               <img src={critterUrl(me.color, 'happy')} alt="" draggable={false} />
             </button>
           ))}
@@ -48,14 +49,14 @@ function Top() {
   const rival = players.find((p) => p.id !== me.id)!;
   return (
     <header>
-      <button className="exit" aria-label="Выйти из игры" onClick={exit}>×</button>
+      <button className="exit" aria-label={t.exit} onClick={exit}>×</button>
       {[rival, me].map((p) => {
         const turn = view.phase !== 'over' && view.sides[view.turn] === p.id;
         return (
           <div key={p.id} className={`side ${turn ? 'turn' : ''}`}>
             <Avatar player={p} size={34} />
             <span>{p.name}</span>
-            <b aria-label={`Побед: ${scores[p.id]} из ${WIN_ROUNDS}`}>{scores[p.id]}</b>
+            <b aria-label={t.wins(scores[p.id]!, WIN_ROUNDS)}>{scores[p.id]}</b>
             {turn && left !== null && <i role="timer" className={left <= 5 ? 'low' : ''}>{left}</i>}
           </div>
         );

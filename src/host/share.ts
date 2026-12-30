@@ -1,23 +1,25 @@
+import type { Lang } from '../lang.ts';
 import type { FromGame, ToGame } from '../types.ts';
+import { TEXT } from './text.ts';
 
 /** Больше Telegram от бота не примет, оставляем запас. */
 export const SHARE_BYTES = 45 * 1024 * 1024;
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'video/mp4': 'mp4', 'video/webm': 'webm' };
 
-export type Shared = { file: File; text: string };
+export type Shared = { file: File; text: string; /** На каком языке отвечать игроку. */ lang: Lang };
 /** done - файл сохранён или ушёл. note - что показать игроку, можно пусто. */
 export type ShareResult = { done: boolean; note: string };
 /** send - выбрать, кому отправить, save - оставить себе. say показывает ход дела. */
 export type Share = (what: Shared, how: 'send' | 'save', say: (text: string) => void) => Promise<ShareResult>;
 
 /** Обычный браузер: системное меню «Поделиться», а где его нет, файл скачивается. */
-export const shareInBrowser: Share = async ({ file, text }, how) => {
+export const shareInBrowser: Share = async ({ file, text, lang }, how) => {
   if (how === 'send') {
     const data = { files: [file], text };
     try {
       if (navigator.canShare?.(data)) {
         await navigator.share(data);
-        return { done: true, note: 'Отправлено' };
+        return { done: true, note: TEXT[lang].sent };
       }
     } catch (err) {
       // Человек сам закрыл меню.
@@ -29,16 +31,17 @@ export const shareInBrowser: Share = async ({ file, text }, how) => {
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-  return { done: true, note: 'Файл в загрузках' };
+  return { done: true, note: TEXT[lang].saved };
 };
 
 /** Свой плеер: кнопки браузера закрывают половину ролика и в каждом телефоне выглядят по-своему. */
-function player(url: string): HTMLElement {
+function player(url: string, lang: Lang): HTMLElement {
+  const t = TEXT[lang];
   const root = document.createElement('div');
   root.className = 'crt-player';
   root.innerHTML = `<video playsinline preload="auto"></video>
     <button type="button" class="crt-play"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="go" d="M17 11.500v25L37 24Z"/><path class="stop" d="M17 12v24M31 12v24"/></svg></button>
-    <input type="range" min="0" max="1000" value="0" aria-label="Перемотка"><span></span>`;
+    <input type="range" min="0" max="1000" value="0" aria-label="${t.seek}"><span></span>`;
   const [video, play, line, time] = [...root.children] as [HTMLVideoElement, HTMLButtonElement, HTMLInputElement, HTMLElement];
   video.src = url;
   // Телефон пишет ролик на ходу и длину в нём не указывает. Чтобы узнать её, браузеру нужно дойти до конца.
@@ -52,7 +55,7 @@ function player(url: string): HTMLElement {
     line.style.setProperty('--at', `${at * 100}%`);
     time.textContent = `${mmss(video.currentTime)} / ${mmss(all)}`;
     root.classList.toggle('on', !video.paused);
-    play.ariaLabel = video.paused ? 'Смотреть' : 'Пауза';
+    play.ariaLabel = video.paused ? t.play : t.pause;
   };
   const measured = () => {
     if (!measuring || !length()) return;
@@ -93,13 +96,14 @@ function player(url: string): HTMLElement {
   return root;
 }
 
-type Options = { field: HTMLElement; share: Share; post(m: ToGame): void };
+type Options = { field: HTMLElement; lang: Lang; share: Share; post(m: ToGame): void };
 
 /**
  * Карточка с тем, чем игра предлагает поделиться. Игра только отдаёт файл: что с ним делать, решает игрок,
  * и нажатие приходится на страницу платформы, иначе браузер не откроет меню «Поделиться».
  */
-export function createShare({ field, share, post }: Options) {
+export function createShare({ field, lang, share, post }: Options) {
+  const t = TEXT[lang];
   let shown: { id: number; close(): void } | null = null;
 
   /** Тип берём из своего списка: файл из игры не должен открыться у нас как страница. */
@@ -120,7 +124,7 @@ export function createShare({ field, share, post }: Options) {
     const box = document.createElement('div');
     box.className = 'crt-ask crt-share';
     box.role = 'dialog';
-    box.ariaLabel = video ? 'Видео готово' : 'Картинка готова';
+    box.ariaLabel = video ? t.videoReady : t.pictureReady;
     box.tabIndex = -1;
     const add = <K extends keyof HTMLElementTagNameMap>(tag: K, content = '') => {
       const e = document.createElement(tag);
@@ -129,7 +133,7 @@ export function createShare({ field, share, post }: Options) {
       return e;
     };
     add('h2', box.ariaLabel);
-    if (video) box.append(player(url));
+    if (video) box.append(player(url, lang));
     else Object.assign(add('img'), { src: url, alt: '' });
     const note = add('p');
     note.role = 'status';
@@ -137,8 +141,8 @@ export function createShare({ field, share, post }: Options) {
     const buttons: HTMLButtonElement[] = [];
     const run = async (how: 'send' | 'save') => {
       for (const b of buttons) b.disabled = true;
-      const say = (t: string) => { note.textContent = t; };
-      const r = await share({ file, text }, how, say).catch(() => ({ done: false, note: 'Не получилось. Попробуйте ещё раз' }));
+      const say = (s: string) => { note.textContent = s; };
+      const r = await share({ file, text, lang }, how, say).catch(() => ({ done: false, note: t.failed }));
       done ||= r.done;
       say(r.note);
       for (const b of buttons) b.disabled = false;
@@ -149,7 +153,7 @@ export function createShare({ field, share, post }: Options) {
       b.onclick = act;
       return b;
     };
-    buttons.push(button('Поделиться', () => void run('send')), button('Сохранить', () => void run('save')));
+    buttons.push(button(t.share, () => void run('send')), button(t.save, () => void run('save')));
     buttons[0]!.className = 'yes';
     const close = () => {
       shown = null;
@@ -157,7 +161,7 @@ export function createShare({ field, share, post }: Options) {
       URL.revokeObjectURL(url);
       post({ t: 'shared', id: m.id, done });
     };
-    button('Закрыть', close);
+    button(t.close, close);
     shown = { id: m.id, close };
     field.append(box);
     box.focus({ preventScroll: true });

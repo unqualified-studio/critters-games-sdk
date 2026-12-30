@@ -13,5 +13,21 @@
   "metrics": {
     "draws": { "title": "Ничьи", "type": "share" },
     "moves": { "title": "Ходов за матч", "type": "avg" }
+  },
+  "i18n": {
+    "en": {
+      "title": "Tic-Tac-Toe",
+      "genre": "Puzzle",
+      "about": "Three in a row on a 3×3 board",
+      "rules": "Take turns. The first to put three of their marks in a row wins. You have 20 seconds per move.",
+      "metrics": { "draws": "Draws", "moves": "Moves per match" }
+    },
+    "uz": {
+      "title": "Krestik-nolik",
+      "genre": "Mantiq",
+      "about": "3×3 maydonda bir qatorda uchta",
+      "rules": "Navbat bilan yuring. Oʻz belgisidan uchtasini birinchi boʻlib qatorga qoʻygan yutadi. Har bir yurishga 20 soniya.",
+      "metrics": { "draws": "Duranglar", "moves": "Oʻyindagi yurishlar" }
+    }
   }
 }

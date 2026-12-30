@@ -22,7 +22,7 @@ export function useGame<V>() {
   const { me, players, online, frame } = client;
   const f = frame as Frame<V>;
   return {
-    client, me, players, online,
+    client, me, players, online, lang: client.lang,
     view: f.v, scores: f.scores, timer: f.timer, paused: f.paused, out: f.out,
     act: client.act, haptic: client.haptic, exit: client.exit,
     player: (id: string) => players.find((p) => p.id === id),

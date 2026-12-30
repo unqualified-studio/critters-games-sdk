@@ -6,7 +6,7 @@ import { zipSync } from 'fflate';
 import { packGame, readGame } from '../src/archive.ts';
 import { buildGame } from '../src/build.ts';
 import { checkGame } from '../src/check.ts';
-import { parseManifest } from '../src/manifest.ts';
+import { type Lang, langOf, localize, missingTexts, parseManifest, ruPlural } from '../src/manifest.ts';
 
 const template = (t: string) => join(import.meta.dir, '../templates', t);
 const load = async (code: string) => import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
@@ -51,6 +51,23 @@ describe('архив', () => {
   it('не распаковывает бомбу', () => {
     const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
     expect(errors[0]).toContain('40 МБ');
+  });
+  it('game.json: переводы проверяются, а чего нет, берётся из английского и из основного текста', () => {
+    const base = { id: 'one', version: '1.0.0', sdk: 1, title: 'Кот', about: 'Мяу', rules: 'Правила', players: { min: 1, max: 1 }, mode: 'turns', color: '#abcdef', metrics: { cats: { title: 'Коты', type: 'sum' } } };
+    const m = parseManifest({ ...base, i18n: { en: { title: 'Cat', rules: 'Rules', metrics: { cats: 'Cats' } }, uz: { title: 'Mushuk' } } }).manifest!;
+    const of = (lang: Lang) => { const { title, about, rules, metrics } = localize(m, lang); return [title, about, rules, metrics.cats!.title]; };
+    expect(of('ru')).toEqual(['Кот', 'Мяу', 'Правила', 'Коты']);
+    expect(of('en')).toEqual(['Cat', 'Мяу', 'Rules', 'Cats']);
+    expect(of('uz')).toEqual(['Mushuk', 'Мяу', 'Rules', 'Cats']);
+    expect(missingTexts(m)).toEqual(['i18n.en.about', 'i18n.uz.about', 'i18n.uz.rules']);
+    // Сборки, загруженные раньше, переводов не знают.
+    const { i18n: _, lang: __, ...old } = m;
+    expect(localize(old, 'uz').title).toBe('Кот');
+    for (const [i18n, error] of [[{ ru: {} }, 'i18n.ru'], [{ de: {} }, 'i18n.de'], [{ en: { title: 'x'.repeat(31) } }, 'i18n.en.title'], [{ en: { name: 'x' } }, 'i18n.en.name'], [{ en: { constructor: 'x' } }, 'i18n.en.constructor'], [{ en: { metrics: { dogs: 'Dogs' } } }, 'i18n.en.metrics'], [[], 'i18n']] as const) {
+      expect(parseManifest({ ...base, i18n }).errors.join()).toContain(error);
+    }
+    expect(['ru-RU', 'uz', 'uz_Latn', 'EN', 'de', '', null, 'toString'].map(langOf)).toEqual(['ru', 'uz', 'uz', 'en', 'en', 'en', 'en', 'en']);
+    expect([1, 2, 5, 11, 12, 21, 22, 112, 0].map((n) => ruPlural(n, 'a', 'b', 'c')).join('')).toBe('abcccabcc');
   });
   it('game.json: значения по умолчанию', () => {
     const base = { id: 'one', version: '1.0.0', sdk: 1, title: 'Т', rules: 'П', players: { min: 1, max: 1 }, mode: 'turns', color: '#ABCDEF' };
