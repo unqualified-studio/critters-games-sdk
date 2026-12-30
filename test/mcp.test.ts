@@ -66,7 +66,9 @@ describe('MCP для разработки', () => {
     const out = join(root, 'tic/dist/demo');
     for (const f of /Файлы: (.+)/.exec(page.text)![1]!.split(', ')) expect(await Bun.file(join(out, f)).exists()).toBe(true);
     const html = await Bun.file(join(out, 'index.html')).text();
-    expect(html).toContain('Играть с роботом');
+    expect(html).toContain('Крестики-нолики');
+    // Кнопку подписывает demo.js: язык известен только в браузере.
+    expect(await Bun.file(join(out, 'demo.js')).text()).toContain('Играть с роботом');
     expect(html).not.toContain('{{');
     const manifest = join(root, 'tic/game.json');
     const before = await Bun.file(manifest).text();
