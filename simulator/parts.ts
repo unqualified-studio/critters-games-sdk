@@ -1,9 +1,10 @@
 import { type GameFont, type Mood, critterShape } from '../src/host/index.ts';
+import type { Lang } from '../src/lang.ts';
 import type { MatchResult, ScreenPlayer } from '../src/types.ts';
 
 const CROWN = '<svg class="crown" viewBox="0 0 60 40"><path d="M4 8L18 20 30 2 42 20 56 8 50 38H10Z" fill="#ffd93b" stroke="#c4860c" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="27" r="4" fill="#ff4f4a"/></svg>';
 /** Те же диапазоны, что в look.css: шрифт приложения получает и окно игры. */
-const FONTS = [['cyrillic', 'U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116'], ['latin', 'U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212']] as const;
+const FONTS = [['cyrillic', 'U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116'], ['latin', 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20AC, U+2122, U+2212']] as const;
 
 export const loadFonts = (): Promise<GameFont[]> =>
   Promise.all(FONTS.map(async ([name, range]) => ({ data: await (await fetch(`fonts/${name}.woff2`)).arrayBuffer(), range })));
@@ -18,11 +19,18 @@ export const button = (parent: Element, text: string, fn: () => void, cls = 'btn
 };
 export const critter = (kind: number, mood?: Mood) => `<svg class="hero" viewBox="0 0 100 100" aria-hidden="true">${critterShape(kind, mood)}</svg>`;
 
+const RESULTS: Record<Lang, { done: string; draw: string; won: string; winner(name: string): string; you: string; left: string }> = {
+  en: { done: 'Done!', draw: 'It’s a draw', won: 'You won!', winner: (n) => `${n} wins`, you: 'you', left: 'left' },
+  ru: { done: 'Готово!', draw: 'Ничья', won: 'Вы победили!', winner: (n) => `Победа: ${n}`, you: 'вы', left: 'вышел' },
+  uz: { done: 'Tayyor!', draw: 'Durang', won: 'Siz yutdingiz!', winner: (n) => `Gʻolib: ${n}`, you: 'siz', left: 'chiqib ketdi' },
+};
+
 /** Итоги как в приложении, но с метриками игры. */
-export function results({ standings, metrics }: Pick<MatchResult, 'standings' | 'metrics'>, me: string, players: ScreenPlayer[], buttons: [text: string, fn: () => void][]) {
+export function results({ standings, metrics }: Pick<MatchResult, 'standings' | 'metrics'>, me: string, players: ScreenPlayer[], lang: Lang, buttons: [text: string, fn: () => void][]) {
+  const t = RESULTS[lang];
   const who = (id: string) => players.find((p) => p.id === id)!;
   const winners = standings.filter((s) => s.place === 1);
-  const title = standings.length === 1 ? 'Готово!' : winners.length > 1 ? 'Ничья' : winners[0]?.id === me ? 'Вы победили!' : winners[0] ? `Победа: ${who(winners[0].id).name}` : 'Готово!';
+  const title = standings.length === 1 ? t.done : winners.length > 1 ? t.draw : winners[0]?.id === me ? t.won : winners[0] ? t.winner(who(winners[0].id).name) : t.done;
   const done = make('div', 'done');
   done.append(make('h2', '', title));
   const podium = make('div', 'podium');
@@ -37,8 +45,8 @@ export function results({ standings, metrics }: Pick<MatchResult, 'standings' | 
   const rows = make('ol', 'rows');
   for (const s of standings) {
     const li = make('li', '');
-    li.append(make('i', '', String(s.place)), make('span', '', `${who(s.id).name}${s.id === me && who(s.id).name !== 'Вы' ? ' (вы)' : ''}`));
-    if (s.left) li.append(make('i', '', 'вышел'));
+    li.append(make('i', '', String(s.place)), make('span', '', `${who(s.id).name}${s.id === me && who(s.id).name.toLowerCase() !== t.you ? ` (${t.you})` : ''}`));
+    if (s.left) li.append(make('i', '', t.left));
     li.append(make('b', '', String(s.score)));
     rows.append(li);
   }

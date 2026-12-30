@@ -1,7 +1,7 @@
 import { Match, WARMUP_MS } from '../src/engine/match.ts';
 import type { GameModule } from '../src/check.ts';
 import { type GameFont, type MatchView, critterUrl, mountMatch } from '../src/host/index.ts';
-import type { Manifest } from '../src/manifest.ts';
+import { LANGS, LANG_NAMES, type Lang, type Manifest, langOf, localize } from '../src/manifest.ts';
 import type { ScreenPlayer } from '../src/types.ts';
 import { loadFonts, results } from './parts.ts';
 
@@ -19,6 +19,13 @@ const hot = (window as { claude?: { hot?: Hot } }).claude?.hot;
 const now = () => performance.now();
 const ME = 'p1';
 
+const TEXT: Record<Lang, { you: string; robot: string; foes: string; play: string; alone: string; note: string; again: string; about: string }> = {
+  en: { you: 'You', robot: 'Robot', foes: 'Opponents', play: 'Play with a robot', alone: 'Play', note: 'Trial, version {v}. Points are not saved to a profile.', again: 'Play again', about: 'About the game' },
+  ru: { you: 'Вы', robot: 'Робот', foes: 'Сколько соперников', play: 'Играть с роботом', alone: 'Играть', note: 'Проба игры, версия {v}. Очки в профиль не идут.', again: 'Сыграть ещё', about: 'Об игре' },
+  uz: { you: 'Siz', robot: 'Robot', foes: 'Raqiblar soni', play: 'Robot bilan oʻynash', alone: 'Oʻynash', note: 'Oʻyin namunasi, {v} versiya. Ochkolar profilga yozilmaydi.', again: 'Yana oʻynash', about: 'Oʻyin haqida' },
+};
+let lang = langOf(new URLSearchParams(location.search).get('lang') ?? navigator.language);
+
 let fonts: GameFont[] = [];
 let match: Match | null = null;
 let view: MatchView | null = null;
@@ -26,17 +33,37 @@ let timer = 0;
 
 /** Вы и роботы. */
 const seats = (total: number): ScreenPlayer[] => Array.from({ length: total }, (_, i) =>
-  ({ id: `p${i + 1}`, name: i === 0 ? 'Вы' : i === 1 ? 'Робот' : `Робот ${i}`, color: i, robot: i > 0, avatar: critterUrl(i), online: true }));
+  ({ id: `p${i + 1}`, name: i === 0 ? TEXT[lang].you : i === 1 ? TEXT[lang].robot : `${TEXT[lang].robot} ${i}`, color: i, robot: i > 0, avatar: critterUrl(i), online: true }));
 const least = manifest.robot ? Math.max(2, manifest.players.min) : 1;
-let players = seats(least);
+let total = least;
+let players = seats(total);
 
 // Если игра на компанию, соперников можно выбрать.
 if (manifest.robot && manifest.players.max > least) {
   const box = document.createElement('fieldset');
   box.className = 'foes';
-  box.innerHTML = `<legend>Сколько соперников</legend>${Array.from({ length: manifest.players.max - least + 1 }, (_, i) => `<label><input type="radio" name="foes" value="${least + i}"${i ? '' : ' checked'}><span>${least + i - 1}</span></label>`).join('')}`;
-  box.onchange = (e) => (players = seats(Number((e.target as HTMLInputElement).value)));
+  box.innerHTML = `<legend id="foes"></legend>${Array.from({ length: manifest.players.max - least + 1 }, (_, i) => `<label><input type="radio" name="foes" value="${least + i}"${i ? '' : ' checked'}><span>${least + i - 1}</span></label>`).join('')}`;
+  box.onchange = (e) => (total = Number((e.target as HTMLInputElement).value));
   $('play').before(box);
+}
+
+/** Страница на выбранном языке. */
+function speak() {
+  const { title, about, rules } = localize(manifest, lang), t = TEXT[lang];
+  document.documentElement.lang = lang;
+  document.title = title;
+  for (const [id, text] of Object.entries({ title, about, rules, play: manifest.robot ? t.play : t.alone, note: t.note.replace('{v}', manifest.version), foes: t.foes })) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  $('langs').replaceChildren(...LANGS.map((l) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = LANG_NAMES[l];
+    b.ariaPressed = String(l === lang);
+    b.onclick = () => { lang = l; speak(); };
+    return b;
+  }));
 }
 
 function home() {
@@ -56,9 +83,12 @@ function play(copy?: string) {
     match = Match.restore(game, manifest, robot, copy, now());
     players = seats(match.players.length);
     match.connect(ME, true, now());
-  } else match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
+  } else {
+    players = seats(total);
+    match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
+  }
   view = mountMatch($('match'), {
-    src: 'about:blank', title: manifest.title, mode: manifest.mode, hz: manifest.hz, me: ME, players, fonts, access: manifest.access,
+    src: 'about:blank', title: localize(manifest, lang).title, lang, mode: manifest.mode, hz: manifest.hz, me: ME, players, fonts, access: manifest.access,
     send(m) {
       if (!match) return;
       if (m.t === 'act') match.action(ME, m.a, m.p, now());
@@ -82,7 +112,7 @@ function flush() {
   for (const e of out.errors) console.error(e);
   for (const { to, e } of out.events) if (!to || to.includes(ME)) view.event(e);
   if (out.dirty) view.frame(match.frame(ME));
-  if (out.result) $('match').append(results({ ...out.result, metrics: {} }, ME, players, [['Сыграть ещё', () => play()], ['Об игре', home]]));
+  if (out.result) $('match').append(results({ ...out.result, metrics: {} }, ME, players, lang, [[TEXT[lang].again, () => play()], [TEXT[lang].about, home]]));
   const at = match.nextWake();
   if (at !== null) timer = window.setTimeout(() => { match?.tick(now()); flush(); }, Math.max(0, at - now()));
 }
@@ -93,6 +123,7 @@ document.addEventListener('visibilitychange', () => {
   flush();
 });
 $('play').onclick = () => play();
+speak();
 
 fonts = await loadFonts();
 hot?.snapshot?.(() => (match && !match.over ? { copy: match.snapshot() } : null));

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -10,14 +10,15 @@
 </head>
 <body style="--game: {{color}}">
 <main id="home">
+  <div class="langs" id="langs" role="group" aria-label="Language"></div>
   <div class="card">
     <img src="{{cover}}" alt="">
-    <h1>{{title}}</h1>
-    <p>{{about}}</p>
+    <h1 id="title">{{title}}</h1>
+    <p id="about">{{about}}</p>
   </div>
-  <p class="rules">{{rules}}</p>
-  <button class="btn main" id="play" type="button">{{play}}</button>
-  <p class="note">Проба игры, версия {{version}}. Очки в профиль не идут.</p>
+  <p class="rules" id="rules">{{rules}}</p>
+  <button class="btn main" id="play" type="button"></button>
+  <p class="note" id="note"></p>
 </main>
 <div id="match" hidden></div>
 <script type="application/json" id="manifest">{{manifest}}</script>

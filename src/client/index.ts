@@ -1,5 +1,6 @@
 /// <reference path="../assets.d.ts" />
 import { type Devices, createDevices } from './devices.ts';
+import { DEFAULT_LANG, type Lang, type Texts } from '../lang.ts';
 import type { Frame, FromGame, Haptic, Insets, ScreenPlayer, ToGame, TopRow } from '../types.ts';
 
 export type { Frame, Haptic, Insets, ScreenPlayer, TopRow } from '../types.ts';
@@ -7,6 +8,16 @@ export { AccessError, type Camera, type Microphone, type MotionSensor } from './
 export type { Access, AccessReason, CameraOptions, MicrophoneOptions, Motion, Place } from '../types.ts';
 export { createPredictor, type Predictor } from './predictor.ts';
 export { type Mood, PLAYER_COLORS, critterUrl } from '../critters.ts';
+export { type Lang, ruPlural } from '../lang.ts';
+
+/** Язык игрока. До connect() - запасной. */
+let spoken: Lang = DEFAULT_LANG;
+
+/**
+ * Тексты экрана на всех языках: const t = texts({ en: { go: 'Go!' }, ru: { go: 'Вперёд!' }, uz: { go: 'Olgʻa!' } }).
+ * Дальше t.go сам возвращает строку на языке игрока. Читайте её при рисовании, а не при загрузке файла: до connect() язык ещё неизвестен.
+ */
+export const texts = <T extends object>(all: Texts<T>): T => new Proxy(all.en, { get: (_, key) => (all[spoken] as T)[key as keyof T] });
 
 export type GameClient<V = any> = Devices & {
   readonly me: ScreenPlayer;
@@ -18,6 +29,8 @@ export type GameClient<V = any> = Devices & {
   /** Сколько мс сообщение идёт до сервера и обратно. null - ещё не измерили. */
   readonly ping: number | null;
   readonly hz: number;
+  /** Язык игрока: en, ru или uz. */
+  readonly lang: Lang;
   /** Отступы от чёлки и системных кнопок. В стилях это --safe-top, --safe-right, --safe-bottom и --safe-left. */
   readonly insets: Insets;
   /** Сколько осталось на таймере прямо сейчас, мс. */
@@ -69,6 +82,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         get online() { return online; },
         get ping() { return ping; },
         get hz() { return hz; },
+        get lang() { return spoken; },
         get insets() { return insets; },
         timeLeft() {
           const t = frame?.timer;
@@ -118,6 +132,8 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         if (devices.receive(data)) return;
         if (data.t === 'init') {
           devices.allow(data.access);
+          spoken = data.lang ?? DEFAULT_LANG;
+          document.documentElement.lang = spoken;
           canTop = !!data.top;
           canShare = !!data.share;
           ({ me, players, online, hz } = data);

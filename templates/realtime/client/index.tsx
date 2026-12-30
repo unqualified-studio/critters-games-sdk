@@ -2,6 +2,7 @@ import '@critters/sdk/theme.css';
 import './style.css';
 import { type GameClient, connect, createPredictor } from '@critters/sdk/client';
 import { type Point, type View, H, R, STAR_R, W, move } from '../shared/sim.ts';
+import { t } from './text.ts';
 
 const canvas = document.createElement('canvas');
 const top = document.createElement('header');
@@ -30,13 +31,13 @@ canvas.onpointermove = (e) => e.buttons && aim(e);
 client.onEvent((e) => e.k === 'star' && client.haptic(e.by === client.me.id ? 'success' : 'light'));
 
 // Выход, время и звёзды каждого. Себя показываем первым.
-const exit = Object.assign(document.createElement('button'), { textContent: '×', ariaLabel: 'Выйти из игры', onclick: client.exit });
+const exit = Object.assign(document.createElement('button'), { textContent: '×', ariaLabel: t.exit, onclick: client.exit });
 const clock = document.createElement('b');
 clock.setAttribute('role', 'timer');
 const list = document.createElement('ul');
 const chips = new Map(client.players.toSorted((a, b) => Number(b.id === client.me.id) - Number(a.id === client.me.id)).map((p) => {
   const li = document.createElement('li'), stars = document.createElement('b');
-  li.append(Object.assign(new Image(), { src: p.avatar, alt: '' }), Object.assign(document.createElement('span'), { textContent: p.id === client.me.id ? 'Вы' : p.name }), stars);
+  li.append(Object.assign(new Image(), { src: p.avatar, alt: '' }), Object.assign(document.createElement('span'), { textContent: p.id === client.me.id ? t.you : p.name }), stars);
   list.append(li);
   return [p.id, { li, stars }];
 }));

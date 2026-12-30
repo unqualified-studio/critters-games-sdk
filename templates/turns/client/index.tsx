@@ -3,6 +3,7 @@ import './style.css';
 import { PLAYER_COLORS, type ScreenPlayer } from '@critters/sdk/client';
 import { Avatar, startGame, useGame, useSecondsLeft } from '@critters/sdk/react';
 import type { View } from '../shared/board.ts';
+import { t } from './text.ts';
 
 function Game() {
   const { me, view, player, act, haptic } = useGame<View>();
@@ -15,7 +16,7 @@ function Game() {
           const p = owner ? player(owner) : null;
           return (
             <button key={i} className={view.line?.includes(i) ? 'win' : ''} disabled={!mine || owner !== null}
-              aria-label={p ? `Клетка ${i + 1}: ${p.name}` : `Клетка ${i + 1}, свободна`}
+              aria-label={t.cell(i + 1, p?.name ?? null)}
               onClick={() => { act('put', { cell: i }); haptic('light'); }}>
               {p && <Mark player={p} />}
             </button>
@@ -34,7 +35,7 @@ function Top() {
   return (
     <>
       <header>
-        <button className="exit" aria-label="Выйти из игры" onClick={exit}>×</button>
+        <button className="exit" aria-label={t.exit} onClick={exit}>×</button>
         {[rival, me].map((p) => (
           <div key={p.id} className={`side ${view.turn === p.id && !view.line ? 'turn' : ''}`}>
             <Avatar player={p} size={34} />
@@ -44,7 +45,7 @@ function Top() {
         ))}
       </header>
       <p className="turn-text">
-        <span role="status">{view.line ? '' : view.turn === me.id ? 'Ваш ход' : `Ходит ${rival.name}`}</span>
+        <span role="status">{view.line ? '' : view.turn === me.id ? t.yourTurn : t.turnOf(rival.name)}</span>
         {left !== null && !view.line && <b role="timer" className={left <= 5 ? 'low' : ''}>{left}</b>}
       </p>
     </>

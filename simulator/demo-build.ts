@@ -11,8 +11,8 @@ export async function buildDemo({ manifest, client, server, cover }: Built, out:
   const script = await Bun.build({ entrypoints: [here('demo.ts')], target: 'browser' });
   const image = `cover.${cover.type === 'image/svg+xml' ? 'svg' : cover.type.split('/')[1]}`;
   const values: Record<string, string> = {
-    title: escape(manifest.title), about: escape(manifest.about), rules: escape(manifest.rules), version: escape(manifest.version),
-    color: escape(manifest.color), cover: image, play: manifest.robot ? 'Играть с роботом' : 'Играть',
+    title: escape(manifest.title), about: escape(manifest.about), rules: escape(manifest.rules),
+    color: escape(manifest.color), cover: image,
     search: escape(`Мини-игра «${manifest.title}». ${manifest.about}. Играть можно прямо на странице${manifest.robot ? ', соперник - робот' : ''}. Тёмный фон, яркие зверьки Critters.`),
     manifest: JSON.stringify(manifest).replaceAll('<', '\\u003c'),
   };
