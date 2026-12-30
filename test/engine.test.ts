@@ -58,7 +58,14 @@ describe('ходы', () => {
     const out = m.take();
     expect(out.errors[0]).toContain('ой');
     expect(out.events).toEqual([]);
-    expect(() => { for (let i = 0; i < 30; i++) m.action('p1', 'boom', {}, 1010); }).toThrow('Слишком много ошибок');
+    // Кто шлёт только сломанные ходы, того перестаём слушать, а остальные играют.
+    for (let i = 0; i < 30; i++) m.action('p1', 'boom', {}, 1010);
+    expect(m.take().errors).toHaveLength(19);
+    m.action('p1', 'add', { by: 1 }, 1010);
+    m.action('p2', 'add', { by: 1 }, 1010);
+    expect(m.frame('p1').scores).toEqual({ p1: 0, p2: 1 });
+    const robot = defineRobot({ think: () => ({ act: 'boom', wait: 0 }) });
+    expect(() => Match.start(game, manifest({ robot: true }), robot, { players: people(2, 1), seed: 1, online: ['p1'] }, 0).tick(30_000)).toThrow('Слишком много ошибок');
   });
 
   it('конец, места, метрики и сохранения', () => {
@@ -238,7 +245,7 @@ describe('realtime', () => {
     m.connect('p2', false, 20);
     m.tick(5000);
     expect(m.frame('p1')).toMatchObject({ paused: true, scores: { p1: 1 } });
-    expect(m.nextWake()).toBeNull();
+    expect(m.nextWake()).toBe(90_020);
     m.connect('p2', true, 5000);
     for (let t = 5020; t <= 5980; t += 20) m.tick(t);
     expect(m.frame('p1').scores.p1).toBe(1);
@@ -285,5 +292,140 @@ describe('длинный матч и матч мимо таблицы', () => {
     const plain = begin();
     plain.leave('p1', 30_000);
     expect(plain.take().result).not.toHaveProperty('unranked');
+  });
+});
+
+describe('нечестный игрок', () => {
+  const quiet = rules<{ n: number; turn: string }>();
+  const duel = quiet.defineGame({
+    start: (ctx) => { ctx.timer(15_000, 'p1'); return { n: 0, turn: 'p1' }; },
+    actions: {
+      no: quiet.action(() => {}),
+      win: quiet.action((ctx) => { ctx.finish(); throw new Error('поздно'); }),
+      odd: quiet.action({ aim: (v): v is { x: number } => Number.isFinite((v as any).x) }, (_c, s) => void s.n++),
+    },
+    timeout(ctx, s) { s.turn = s.turn === 'p1' ? 'p2' : 'p1'; ctx.timer(15_000, s.turn); },
+    view: (s) => s,
+    scores: (s) => ({ p1: s.n, p2: s.n === 5 ? Infinity : 0 }),
+  });
+  const begin = () => Match.start(duel, manifest(), null, { players: people(2), seed: 1, online: ['p1', 'p2'] }, 0);
+  const turn = (m: Match) => (m.frame('p2').v as any).turn;
+  /** Уходит и возвращается, пока ход не перейдёт. */
+  const stall = (m: Match, away: number, here: number, end: () => boolean) => {
+    let now = 0;
+    while (!end() && now < 3_600_000) {
+      m.connect('p1', false, (now += here));
+      m.connect('p1', true, (now += away));
+      m.tick(now);
+    }
+    return now;
+  };
+
+  it('переподключениями ход не удержать', () => {
+    for (const [away, here] of [[10, 14_000], [28_000, 10], [5_000, 5_000]] as const) {
+      const m = begin();
+      expect(stall(m, away, here, () => turn(m) === 'p2')).toBeLessThan(150_000);
+    }
+  });
+
+  it('кто ушёл и молчит, того ждут полторы минуты', () => {
+    const m = begin();
+    m.connect('p1', false, 1000);
+    expect(m.nextWake()).toBe(105_000);
+    m.tick(104_999);
+    expect([turn(m), m.frame('p2').timer!.held]).toEqual(['p1', false]);
+    m.tick(105_000);
+    expect(turn(m)).toBe('p2');
+  });
+
+  it('второй раз возвращается только оставшееся время', () => {
+    const m = begin();
+    m.connect('p1', false, 10_000);
+    m.connect('p1', true, 11_000);
+    expect(m.frame('p1').timer!.left).toBe(15_000);
+    m.connect('p1', false, 21_000);
+    m.tick(25_000);
+    expect(m.frame('p2').timer).toMatchObject({ held: true, left: 5_000 });
+    m.connect('p1', true, 26_000);
+    expect(m.frame('p1').timer).toMatchObject({ held: false, left: 5_000 });
+  });
+
+  it('с роботом ждём сколько угодно: ждать больше некому', () => {
+    const m = Match.start(duel, manifest({ robot: true }), null, { players: people(2, 1), seed: 1, online: ['p1'] }, 0);
+    m.connect('p1', false, 1000);
+    m.tick(500_000);
+    m.connect('p1', true, 500_000);
+    expect([turn(m), m.frame('p1').timer!.left]).toEqual(['p1', 15_000]);
+  });
+
+  it('бой в realtime не остановить навсегда', () => {
+    const fight = rules<{ t: number; x: number }, { d: number }>().defineGame({
+      start: () => ({ t: 0, x: 0 }), input: shape({ d: num(-1, 1) }), idle: () => ({ d: 0 }),
+      step(ctx, s, inputs) { s.x += inputs.p1!.d; if (++s.t > 50 * 20) ctx.finish(); },
+      view: (s) => s, scores: (s) => ({ p1: s.x, p2: 0 }), sharedView: true,
+    });
+    const make = () => Match.start(fight, manifest({ mode: 'realtime', hz: 50 }), null, { players: people(2), seed: 1, online: ['p1', 'p2'] }, 0);
+    for (const [away, here] of [[28_000, 100], [1, 100]] as const) {
+      const m = make();
+      let now = 0;
+      const pass = (ms: number) => { for (const end = now + ms; now < end;) m.tick(now += Math.min(20, end - now)); };
+      while (!m.over && now < 600_000) { m.connect('p1', false, now); pass(away); m.connect('p1', true, now); pass(here); }
+      expect(m.over).toBe(true);
+      expect(now).toBeLessThan(180_000);
+    }
+    // Кого не ждут, тот стоит, а не бежит дальше.
+    const m = make();
+    m.input('p1', 1, [{ d: 1 }]);
+    m.tick(20);
+    m.connect('p1', false, 20);
+    for (let t = 40; t <= 95_000; t += 20) m.tick(t);
+    const f = m.frame('p2');
+    expect([f.paused, f.scores.p1, (f.v as any).t > 100]).toEqual([false, 1, true]);
+    m.input('p2', 1, [{ d: 0 }]);
+    m.tick(95_020);
+    expect(m.frames(['p1', 'p2']).map((x) => JSON.parse(x))).toEqual([m.frame('p1'), m.frame('p2')] as any);
+  });
+
+  it('раздутое действие не попадает в кадры', () => {
+    const rt = rules<{ n: number }, { d: number }>().defineGame({ start: () => ({ n: 0 }), input: shape({ d: num(-1, 1) }), idle: () => ({ d: 0 }), step: (_c, s, i) => void (s.n += i.p1!.d), view: (s) => s, scores: (s) => ({ p1: s.n, p2: 0 }) });
+    const m = Match.start(rt, manifest({ mode: 'realtime', hz: 50 }), null, { players: people(2), seed: 1, online: ['p1', 'p2'] }, 0);
+    m.input('p1', 1, [{ d: 1, junk: 'x'.repeat(60_000) }]);
+    m.tick(20);
+    expect(m.frame('p2')).toMatchObject({ scores: { p1: 0 }, inputs: { p1: { d: 0 } } });
+    m.input('p1', 1, [{ d: 1 }]);
+    m.tick(40);
+    expect(m.frame('p2').scores.p1).toBe(1);
+  });
+
+  it('пустой ход ничего не рассылает, а падение проверки и хода не ломает матч', () => {
+    const m = begin();
+    m.take();
+    m.action('p1', 'no', {}, 10);
+    m.action('p1', 'odd', { aim: null }, 10);
+    expect(m.take()).toEqual({ dirty: false, events: [], errors: [], result: null });
+    m.action('p1', 'win', {}, 10);
+    expect([m.over, m.take().result]).toEqual([false, null]);
+    for (let i = 0; i < 5; i++) m.action('p1', 'odd', { aim: { x: 1 } }, 10);
+    m.leave('p2', 20);
+    // Бесконечность в JSON превратилась бы в null.
+    expect(m.take().result!.standings.map((s) => s.score)).toEqual([5, 0]);
+  });
+
+  it('случайность из четырёх чисел: своя у каждого зерна и переживает сохранение', () => {
+    const dice = rules<{ r: number[] }>();
+    const roll = dice.defineGame({ start: (ctx) => ({ r: [ctx.random()] }), actions: { go: dice.action((ctx, s) => void s.r.push(ctx.random())) }, view: (s) => s.r, scores: () => ({ p1: 0, p2: 0 }) });
+    const play = (seed: number[], save: boolean) => {
+      let m = Match.start(roll, manifest(), null, { players: people(2), seed, online: ['p1', 'p2'] }, 0);
+      for (let i = 0; i < 2000; i++) {
+        if (save && i % 100 === 0) m = Match.restore(roll, manifest(), null, m.snapshot(), 0);
+        m.action('p1', 'go', {}, 0);
+      }
+      return m.frame('p1').v as number[];
+    };
+    const a = play([1, 2, 3, 4], false);
+    expect(play([1, 2, 3, 4], true)).toEqual(a);
+    expect(play([1, 2, 3, 5], false)[0]).not.toBe(a[0]);
+    expect(a.every((x) => x >= 0 && x < 1)).toBe(true);
+    expect(a.reduce((x, y) => x + y) / a.length).toBeCloseTo(0.5, 1);
   });
 });

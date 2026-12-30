@@ -38,11 +38,15 @@ export function readGame(zip: Uint8Array): { game: GamePackage; errors: [] } | {
   if (zip.length > ARCHIVE_BYTES) return fail('Архив больше 20 МБ.');
   let files: Record<string, Uint8Array>;
   let total = 0;
+  const seen = new Set<string>();
   try {
     files = unzipSync(zip, {
       filter(f) {
         if (!/^(game\.json|server\/index\.js|client\/index\.html|assets\/(cover|poster|icon|shot-[1-6])\.(svg|png|webp|jpg))$/.test(f.name)) return false;
-        total += f.originalSize;
+        // Размеры в архиве пишет автор. Один файл под многими именами или размер меньше сжатого - это обман, а не игра.
+        if (seen.has(f.name) || f.size > f.originalSize + 1024) throw new Error('odd');
+        seen.add(f.name);
+        total += Math.max(f.size, f.originalSize);
         if (total > UNPACKED_BYTES) throw new Error('big');
         return true;
       },

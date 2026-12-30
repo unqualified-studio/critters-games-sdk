@@ -25,6 +25,8 @@ export type MatchView = {
 export type MatchOptions = {
   /** Адрес страницы игры. */
   src: string;
+  /** id игры. По нему помним, что игрок уже разрешил. Без него - по адресу. */
+  id?: string;
   title: string;
   mode: 'turns' | 'realtime';
   hz: number;
@@ -101,8 +103,11 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
   let delay: number | null = null;
   let port: MessagePort | null = null;
   let silent = false;
+  let best: Promise<TopRow[] | null> | null = null;
+  /** Просьбы подряд ждут один ответ. */
+  const top = () => (best ??= Promise.resolve(o.top?.()).then((rows) => rows ?? null, () => null).finally(() => { best = null; }));
   const post = (m: ToGame, move: Transferable[] = []) => port?.postMessage(m, move);
-  const devices = createDevices({ field: box, title: o.title, lang, allowed: o.access ?? [], native: o.native, post });
+  const devices = createDevices({ field: box, game: o.id ?? o.src, title: o.title, lang, allowed: o.access ?? [], native: o.native, post });
   const sharing = createShare({ field: box, lang, share: o.share ?? shareInBrowser, post });
 
   const insets = (): Insets => {
@@ -132,7 +137,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
       else if (data?.t === 'input') o.send({ t: 'input', s: data.s, v: data.v });
       else if (data?.t === 'haptic') o.onHaptic?.(data.k);
       else if (data?.t === 'exit') o.onExit();
-      else if (data?.t === 'top') void Promise.resolve(o.top?.()).then((rows) => rows ?? null, () => null).then((rows) => post({ t: 'top', id: data.id, rows }));
+      else if (data?.t === 'top') void top().then((rows) => post({ t: 'top', id: data.id, rows }));
       else if (data?.t === 'share') sharing.open(data);
       else if (data?.t === 'error') o.onError?.(String(data.m));
       else if (data) devices.receive(data);

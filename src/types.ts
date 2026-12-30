@@ -58,6 +58,8 @@ export type GameDefinition<S = any, I = any> = {
   away?(ctx: Ctx, state: S, player: string, gone: boolean): void;
   /** Что видит этот игрок. Чужие карты и ответы сюда не кладите. */
   view(state: S, player: string): unknown;
+  /** view и scores у всех игроков одинаковые, секретов в них нет. Тогда сервер готовит кадр один раз на всех. */
+  sharedView?: boolean;
   /** Очки каждого. По ним платформа расставляет места, а игра показывает счёт. */
   scores(state: S): Record<string, number>;
 
