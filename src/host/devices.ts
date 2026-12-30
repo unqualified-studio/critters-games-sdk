@@ -20,6 +20,8 @@ type Send = (d: unknown, move?: Transferable[]) => void;
 type Session = { kind: Access; options: Record<string, unknown>; stop: Stop | null; /** Выключили, потому что страницу свернули. */ paused: boolean; /** Игра забрала прошлый кадр камеры. */ ready: boolean };
 type Options = {
   field: HTMLElement;
+  /** По чему помнить согласие: у двух игр может быть одно название. */
+  game: string;
   title: string;
   lang: Lang;
   allowed: readonly Access[];
@@ -31,6 +33,8 @@ type Options = {
 const MAX_REFUSALS = 3;
 const MAX_SESSIONS = 8;
 const CHUNK = 1024;
+/** Карточка появилась под пальцем посреди игры: такое нажатие согласием не считаем. */
+const CARD_MS = 400;
 
 /** Что игрок уже разрешил. До перезагрузки страницы второй раз не спрашиваем. */
 const agreed = new Set<string>();
@@ -50,7 +54,7 @@ const reasonOf = (err: unknown): AccessReason => {
 };
 const limit = (v: unknown, min: number, max: number, usual: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v as number)) : usual);
 
-export function createDevices({ field, title, lang, allowed, native = {}, post }: Options) {
+export function createDevices({ field, game, title, lang, allowed, native = {}, post }: Options) {
   const t = TEXT[lang];
   const sessions = new Map<number, Session>();
   let shown = true;
@@ -59,12 +63,15 @@ export function createDevices({ field, title, lang, allowed, native = {}, post }
   let card: { close(yes: boolean): void } | null = null;
   let awake = false;
   let lock: WakeLockSentinel | null = null;
+  let locking = false;
   let dead = false;
+  /** Обещали узнать место один раз. */
+  let place: Place | null = null;
 
   const visible = () => shown && !document.hidden;
 
   function ask(kind: Access): Promise<boolean> {
-    const key = `${title}:${kind}`;
+    const key = `${game}:${kind}`;
     if (agreed.has(key)) return Promise.resolve(true);
     if (dead || refusals >= MAX_REFUSALS) return Promise.resolve(false);
     return new Promise((done) => {
@@ -91,7 +98,8 @@ export function createDevices({ field, title, lang, allowed, native = {}, post }
       add('p', why);
       const yes = add('button', t.allow);
       yes.className = 'yes';
-      yes.onclick = () => close(true);
+      const since = performance.now();
+      yes.onclick = () => { if (performance.now() - since > CARD_MS) close(true); };
       add('button', t.later).onclick = () => close(false);
       card = { close };
       field.append(box);
@@ -111,11 +119,12 @@ export function createDevices({ field, title, lang, allowed, native = {}, post }
       if (!await answer) throw new Refusal('denied');
       if (sessions.get(id) !== s) return;
       if (kind === 'location') {
-        const place = await (native.location ?? locate)();
-        if (typeof place === 'string') throw new Refusal(place);
+        const found = place ?? await (native.location ?? locate)();
+        if (typeof found === 'string') throw new Refusal(found);
+        place = found;
         if (sessions.get(id) !== s) return;
         sessions.delete(id);
-        post({ t: 'opened', id, info: place });
+        post({ t: 'opened', id, info: found });
         return;
       }
       const info = await start(id, s);
@@ -176,8 +185,10 @@ export function createDevices({ field, title, lang, allowed, native = {}, post }
       lock = null;
       return;
     }
-    if (lock && !lock.released) return;
+    if (locking || (lock && !lock.released)) return;
+    locking = true;
     const next = await navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+    locking = false;
     if (awake && visible() && !dead) lock = next;
     else void next?.release().catch(() => {});
   }

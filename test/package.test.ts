@@ -49,6 +49,11 @@ describe('архив', () => {
     expect(readGame(packGame(raw, { ...game, poster: { ...poster, bytes: new Uint8Array(1024 * 1024 + 1) } })).errors[0]).toContain('assets/poster.webp больше 1 МБ');
   });
   it('не распаковывает бомбу', () => {
+    // Архив врёт о размере файла.
+    const lie = zipSync({ 'server/index.js': crypto.getRandomValues(new Uint8Array(5000)) });
+    const at = lie.findLastIndex((_, i) => lie[i] === 0x50 && lie[i + 1] === 0x4b && lie[i + 2] === 1 && lie[i + 3] === 2);
+    new DataView(lie.buffer, lie.byteOffset).setUint32(at + 24, 1, true);
+    expect(readGame(lie).errors).toEqual(['Это не zip-архив или он повреждён.']);
     const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
     expect(errors[0]).toContain('40 МБ');
   });

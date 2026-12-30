@@ -72,6 +72,7 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
         if (missing.length) return `scores() не вернула число для ${missing.map((x) => x.id).join(', ')}`;
         if (JSON.stringify(f.v ?? null).length > VIEW_BYTES) return 'view() больше 64 КБ';
       }
+      if (game.sharedView && new Set(m.players.map((p) => JSON.stringify(m.frame(p.id).v))).size > 1) return 'sharedView включён, а view() у игроков разный';
     }
   });
   check('Состояние переживает сохранение', () => {
