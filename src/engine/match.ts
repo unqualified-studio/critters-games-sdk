@@ -5,6 +5,8 @@ import type { Ctx, Frame, GameDefinition, Guard, MatchResult, Player, RobotDefin
 export const matchLimit = (info: Manifest) => (info.minutes ?? MATCH_MINUTES) * 60_000;
 /** Сервер подвис: лучше пропустить время, чем проматывать физику рывком. */
 const CATCH_UP_MS = 250;
+/** Чаще обновления не заметны, а реже - чужое движение приходит с лишней задержкой. */
+const FRAMES_PER_SECOND = 30;
 const RESUME_MS = 1_000;
 const MAX_QUEUE = 8;
 /** Если ходы не приходят дольше, экран своё уже не наверстает: перестаём засчитывать шаги без него. */
@@ -100,6 +102,8 @@ export class Match {
   private behind = 0;
   private hold = 0;
   private steps = 0;
+  /** Кадр - раз в столько шагов. */
+  private every: number;
   private dirty = true;
   private events: MatchOutput['events'] = [];
   private errors: string[] = [];
@@ -118,6 +122,7 @@ export class Match {
     this.def = def;
     this.info = info;
     this.limit = matchLimit(info);
+    this.every = Math.max(1, Math.round(info.hz / FRAMES_PER_SECOND));
     this.robot = robot;
     this.s = saved;
     this.wall = wall;
@@ -277,7 +282,7 @@ export class Match {
     const base: Frame = {
       v: this.def.view(this.s.state, player),
       scores: this.def.scores(this.s.state),
-      timer: t && { left: this.held(t) && !t.again ? t.total : Math.max(0, t.at - this.s.clock), total: t.total, player: t.player, held: this.held(t) },
+      timer: t && { left: Math.round(this.held(t) && !t.again ? t.total : Math.max(0, t.at - this.s.clock)), total: t.total, player: t.player, held: this.held(t) },
       paused: this.paused,
       hold: Math.round(this.hold),
       out: this.s.players.filter((p) => !this.s.present.includes(p.id)).map((p) => p.id),
@@ -286,12 +291,11 @@ export class Match {
     return base;
   }
 
-  /** Кадры сразу для нескольких игроков, готовым текстом. Если view у всех один, считаем его один раз. */
-  frames(players: readonly string[]): string[] {
-    if (!this.def.sharedView || !players.length) return players.map((id) => JSON.stringify(this.frame(id)));
-    const { ack: _, ...common } = this.frame(players[0]!);
-    const text = JSON.stringify(common);
-    return this.info.mode === 'realtime' ? players.map((id) => `${text.slice(0, -1)},"ack":${this.acks.get(id) ?? 0}}`) : players.map(() => text);
+  /** Кадры сразу для нескольких игроков. Если view у всех один, считаем его один раз. */
+  frames(players: readonly string[]): Frame[] {
+    if (!this.def.sharedView || !players.length) return players.map((id) => this.frame(id));
+    const first = this.frame(players[0]!);
+    return players.map((id) => (this.info.mode === 'realtime' ? { ...first, ack: this.acks.get(id) ?? 0 } : first));
   }
 
   /** Забирает всё, что накопилось с прошлого раза. */
@@ -422,7 +426,7 @@ export class Match {
         this.s.timer = null;
         this.def.timeout?.(this.ctx, this.s.state);
       }
-      if (++this.steps % 2 === 0) this.dirty = true;
+      if (++this.steps % this.every === 0) this.dirty = true;
     }
   }
 

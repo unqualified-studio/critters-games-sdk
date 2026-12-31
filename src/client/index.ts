@@ -6,7 +6,7 @@ import type { Frame, FromGame, Haptic, Insets, ScreenPlayer, ToGame, TopRow } fr
 export type { Frame, Haptic, Insets, ScreenPlayer, TopRow } from '../types.ts';
 export { AccessError, type Camera, type Microphone, type MotionSensor } from './devices.ts';
 export type { Access, AccessReason, CameraOptions, MicrophoneOptions, Motion, Place } from '../types.ts';
-export { createPredictor, type Predictor } from './predictor.ts';
+export { createPredictor, short, type Predictor } from './predictor.ts';
 export { type Mood, PLAYER_COLORS, critterUrl } from '../critters.ts';
 export { type Lang, ruPlural } from '../lang.ts';
 

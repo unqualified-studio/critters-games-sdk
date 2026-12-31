@@ -17,7 +17,8 @@
     "./manifest": "./src/manifest.ts",
     "./archive": "./src/archive.ts",
     "./build": "./src/build.ts",
-    "./check": "./src/check.ts"
+    "./check": "./src/check.ts",
+    "./wire": "./src/wire.ts"
   },
   "files": ["src", "cli", "simulator", "templates", "!templates/*/dist", "art/*-template.png", "README.md"],
   "scripts": {
