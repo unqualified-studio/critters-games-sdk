@@ -106,6 +106,19 @@ describe('время', () => {
     expect(m.take().result).toMatchObject({ walkover: true, standings: [{ id: 'p3', place: 1, left: false }, { id: 'p1', place: 2, left: true }, { id: 'p2', place: 2, left: true }] });
   });
 
+  it('доигравший может уйти: место остаётся по счёту', () => {
+    const early = defineGame({ ...game, actions: { ...game.actions, win: action((ctx, s, me) => { s.n[me] = 5; ctx.done(me); ctx.done(me); }) } });
+    const m = Match.start(early, manifest(), null, { players: people(3), seed: 1, online: ['p1', 'p2', 'p3'] }, 1000);
+    m.action('p1', 'win', {}, 1100);
+    m.leave('p1', 1200);
+    expect(m.over).toBe(false);
+    // Место переживает и перезапуск сервера.
+    const again = Match.restore(early, manifest(), null, m.snapshot(), 1200);
+    again.action('p2', 'add', { by: 1 }, 1300);
+    again.leave('p3', 1400);
+    expect(again.take().result!.standings).toEqual([{ id: 'p1', score: 5, left: false, place: 1 }, { id: 'p2', score: 1, left: false, place: 2 }, { id: 'p3', score: 0, left: true, place: 3 }]);
+  });
+
   it('продолжается из копии с теми же случайными числами и без потерянного времени', () => {
     const m = start();
     m.action('p1', 'add', { by: 2 }, 1400);

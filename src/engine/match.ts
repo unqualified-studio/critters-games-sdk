@@ -44,6 +44,8 @@ type Saved = {
   saves: Record<string, unknown>;
   changed: string[];
   unranked?: boolean;
+  /** Кто доиграл: уход их места не меняет. */
+  settled?: string[];
   /** О ком правилам сказали, что его нет. */
   gone?: string[];
   /** Сколько мс матч уже прождал каждого. */
@@ -490,7 +492,7 @@ export class Match {
 
   private finish(walkover: boolean) {
     const scores = this.def.scores(this.s.state);
-    const rows = this.s.players.map((p) => ({ id: p.id, score: Number.isFinite(Number(scores[p.id])) ? Number(scores[p.id]) : 0, left: !this.s.present.includes(p.id) }));
+    const rows = this.s.players.map((p) => ({ id: p.id, score: Number.isFinite(Number(scores[p.id])) ? Number(scores[p.id]) : 0, left: !this.s.present.includes(p.id) && !this.s.settled?.includes(p.id) }));
     const rank = (part: typeof rows, after: number): Standing[] =>
       part.sort((a, b) => b.score - a.score).map((r) => ({ ...r, place: after + 1 + part.filter((o) => o.score > r.score).length }));
     const stayed = rank(rows.filter((r) => !r.left), 0);
@@ -555,6 +557,10 @@ export class Match {
         if (JSON.stringify(data).length > SAVE_BYTES) throw new Error('Об игроке можно запомнить не больше 4 КБ');
         match.s.saves[player] = data;
         if (!match.s.changed.includes(player)) match.s.changed.push(player);
+      },
+      done(player) {
+        const { id } = known(player), settled = (match.s.settled ??= []);
+        if (!settled.includes(id)) settled.push(id);
       },
       unranked() { match.s.unranked = true; },
       finish() { if (!match.over) match.finish(false); },
