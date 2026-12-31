@@ -30,7 +30,9 @@ export function results({ standings, metrics }: Pick<MatchResult, 'standings' | 
   const t = RESULTS[lang];
   const who = (id: string) => players.find((p) => p.id === id)!;
   const winners = standings.filter((s) => s.place === 1);
-  const title = standings.length === 1 ? t.done : winners.length > 1 ? t.draw : winners[0]?.id === me ? t.won : winners[0] ? t.winner(who(winners[0].id).name) : t.done;
+  // Победила команда: счёт у своих один, но это не ничья.
+  const team = who(winners[0]?.id ?? me)?.team, crew = team !== undefined && winners.every((s) => who(s.id).team === team);
+  const title = standings.length === 1 || (crew && winners.length === standings.length) ? t.done : crew && winners.some((s) => s.id === me) ? t.won : winners.length > 1 ? t.draw : winners[0]?.id === me ? t.won : winners[0] ? t.winner(who(winners[0].id).name) : t.done;
   const done = make('div', 'done');
   done.append(make('h2', '', title));
   const podium = make('div', 'podium');

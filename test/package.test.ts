@@ -7,6 +7,7 @@ import { packGame, readGame } from '../src/archive.ts';
 import { buildGame } from '../src/build.ts';
 import { checkGame } from '../src/check.ts';
 import { type Lang, langOf, localize, missingTexts, parseManifest, ruPlural } from '../src/manifest.ts';
+import type { Ctx, GameDefinition, RobotDefinition } from '../src/types.ts';
 
 const template = (t: string) => join(import.meta.dir, '../templates', t);
 const load = async (code: string) => import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
@@ -84,7 +85,21 @@ describe('архив', () => {
     expect(party([4]).manifest!.players.options).toEqual([4]);
     for (const options of [[4, 2], [2, 2], [2, 8], [1, 2], '2']) expect(party(options).errors[0]).toContain('players.options');
     expect(parseManifest({ ...base, sdk: 2, color: 'red', metrics: { X: {} } }).errors).toHaveLength(3);
+    const crews = (teams: unknown, max = 4) => parseManifest({ ...base, players: { min: 2, max, teams } });
+    expect([crews(2).manifest!.players.teams, crews(undefined).manifest!.players.teams]).toEqual([2, 0]);
+    for (const bad of [crews(1), crews(3), crews('2'), crews(2, 5)]) expect(bad.errors[0]).toContain('players.teams');
   });
+});
+
+it('проверка запускает матчи и командами, и каждый за себя', () => {
+  const seen: string[] = [];
+  const game = {
+    start: (ctx: Ctx) => { seen.push(ctx.players.map((p) => p.team ?? '-').join('')); ctx.timer(10); return {}; },
+    actions: { go: { check: () => true, run: () => {} } }, timeout: (ctx: Ctx) => ctx.finish(), view: () => ({}), scores: () => ({ p1: 0, p2: 0, p3: 0, p4: 0 }),
+  } as unknown as GameDefinition;
+  const { manifest } = parseManifest({ id: 'one', version: '1.0.0', sdk: 1, title: 'Т', rules: 'П', players: { min: 2, max: 4, teams: 2 }, mode: 'turns', color: '#abcdef', robot: true });
+  checkGame({ game, robot: { think: () => null } as unknown as RobotDefinition }, manifest!);
+  expect([...new Set(seen)].sort()).toEqual(['--', '----', '00', '0011']);
 });
 
 describe('ошибки автора', () => {

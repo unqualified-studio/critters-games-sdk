@@ -44,10 +44,13 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
     if (missing.length) return `Не хватает: ${missing.join(', ')}`;
   }, true);
 
-  const people = (n: number, robots = 0): Player[] =>
-    Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}`, color: i, robot: i >= n - robots }));
+  const people = (n: number, robots = 0, team = 0): Player[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Игрок ${i + 1}`, color: i, robot: i >= n - robots, ...(team && { team: Math.floor(i / team) }) }));
   const start = (players: Player[], seed = 7) => Match.start(game, info, robot, { players, seed, online: players.map((p) => p.id) }, 0);
   const sizes = [...new Set([info.players.min, ...(info.players.options ?? []), info.players.max])];
+  /** Все составы: каждое число игроков, а если в игре есть команды, то и полные команды. */
+  const size = info.players.teams ?? 0;
+  const crews = [...sizes.map((n) => [n, 0] as const), ...(size ? Array.from({ length: info.players.max / size }, (_, i) => [(i + 1) * size, size] as const).filter(([n]) => n >= info.players.min) : [])];
   const frames = (m: Match) => JSON.stringify(m.players.map((p) => m.frame(p.id)));
   /** Прыгает от события к событию, пока матч не закончится. */
   const playOut = (m: Match, from = 0): number => {
@@ -64,8 +67,8 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
   };
 
   check('Начинается с любым разрешённым числом игроков', () => {
-    for (const n of sizes) {
-      const m = start(people(n));
+    for (const [n, team] of crews) {
+      const m = start(people(n, 0, team));
       for (const p of m.players) {
         const f = m.frame(p.id);
         const missing = m.players.filter((x) => !Number.isFinite(f.scores[x.id]));
@@ -76,8 +79,8 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
     }
   });
   check('Состояние переживает сохранение', () => {
-    for (const n of sizes) {
-      const m = start(people(n));
+    for (const [n, team] of crews) {
+      const m = start(people(n, 0, team));
       if (info.mode === 'realtime') for (let t = 0; t < 2000; t += 1000 / info.hz) m.tick(t);
       const { state } = JSON.parse(m.snapshot());
       if (!Bun.deepEquals(state, (m as any).s.state, true)) return 'В состоянии есть то, что не сохраняется: Map, Set, класс, функция, undefined или NaN';
@@ -108,8 +111,8 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
     frames(m);
   });
   check('Выход любого игрока', () => {
-    for (const n of sizes) for (let i = 0; i < n; i++) {
-      const m = start(people(n));
+    for (const [n, team] of crews) for (let i = 0; i < n; i++) {
+      const m = start(people(n, 0, team));
       const order = [...m.players.slice(i), ...m.players.slice(0, i)];
       for (const p of order) {
         if (m.over) break;
@@ -130,7 +133,8 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
   if (info.robot) {
     check('Роботы доигрывают матч до конца', () => {
       for (let seed = 1; seed <= 3; seed++) {
-        const m = start(people(Math.max(2, info.players.min), Math.max(2, info.players.min) - 1), seed);
+        // С роботом человек в одной команде, если команды есть.
+        const n = Math.max(2, info.players.min), m = start(people(n, n - 1, size), seed);
         const now = playOut(m);
         if (!m.over || now >= limit) return `Матч с роботом не закончился за ${limit / 60_000} мин`;
       }

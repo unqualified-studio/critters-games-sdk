@@ -19,5 +19,8 @@ body { height: 100dvh; display: grid; place-items: center; overflow: hidden; col
 .foes legend { float: left; margin-right: 6px; font-weight: 650; }
 .foes input { position: absolute; opacity: 0; }
 .foes span { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--panel-2); font-weight: 800; cursor: pointer; }
+.foes.crews { flex-wrap: wrap; }
+.foes.crews legend { float: none; width: 100%; margin: 0 0 8px; text-align: center; }
+.foes.crews span { width: auto; min-width: 46px; padding: 0 14px; border-radius: 99px; white-space: nowrap; }
 .foes input:checked + span { background: #fff; color: var(--dark); }
 .foes input:focus-visible + span { outline: 3px solid var(--lime); outline-offset: 3px; }

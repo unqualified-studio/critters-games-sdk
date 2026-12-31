@@ -23,7 +23,7 @@ export type Manifest = {
   rules: string;
   /** Что нового в этой версии. Видят администраторы. */
   changes: string;
-  players: { min: number; max: number; /** С каким числом игроков матч ещё продолжается. */ keep: number; /** Из чего хозяин выбирает в лобби. Пусто - выбора нет, годится любое число от min до max. */ options: number[] };
+  players: { min: number; max: number; /** С каким числом игроков матч ещё продолжается. */ keep: number; /** Из чего хозяин выбирает в лобби. Пусто - выбора нет, годится любое число от min до max. */ options: number[]; /** По сколько человек в команде, если хозяин выберет игру командами. 0 - команд в игре нет. */ teams: number };
   /** Можно ли играть одному с роботом. */
   robot: boolean;
   mode: 'turns' | 'realtime';
@@ -98,6 +98,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   const options: number[] = Array.isArray(p.options) ? p.options : [];
   need(p.options === undefined || (Array.isArray(p.options) && options.every((n, i) => whole(n, Math.max(2, p.min), p.max) && (i === 0 || n > options[i - 1]!))),
     'players.options - список чисел по возрастанию, каждое не меньше 2 и в пределах min и max');
+  need(p.teams === undefined || p.teams === 0 || (whole(p.teams, 2, MAX_PLAYERS) && p.max % p.teams === 0), 'players.teams - сколько человек в команде: от 2, и max делится на это число');
   need(o.robot === undefined || typeof o.robot === 'boolean', 'robot - true или false');
   need(o.mode === 'turns' || o.mode === 'realtime', 'mode - turns или realtime');
   need(o.hz === undefined || (o.mode === 'realtime' && whole(o.hz, 10, 60)), 'hz - от 10 до 60, только для realtime');
@@ -147,7 +148,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
     errors: [],
     manifest: {
       id: o.id, version: o.version, sdk: o.sdk, title, genre, about, rules, changes, metrics, access, lang, i18n,
-      players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min), options },
+      players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min), options, teams: p.teams ?? 0 },
       robot: o.robot ?? false, mode: o.mode, minutes: o.minutes ?? MATCH_MINUTES, hz: o.hz ?? 60, color: o.color.toLowerCase(),
     },
   };

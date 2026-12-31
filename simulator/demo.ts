@@ -19,10 +19,10 @@ const hot = (window as { claude?: { hot?: Hot } }).claude?.hot;
 const now = () => performance.now();
 const ME = 'p1';
 
-const TEXT: Record<Lang, { you: string; robot: string; foes: string; play: string; alone: string; note: string; again: string; about: string }> = {
-  en: { you: 'You', robot: 'Robot', foes: 'Opponents', play: 'Play with a robot', alone: 'Play', note: 'Trial, version {v}. Points are not saved to a profile.', again: 'Play again', about: 'About the game' },
-  ru: { you: 'Вы', robot: 'Робот', foes: 'Сколько соперников', play: 'Играть с роботом', alone: 'Играть', note: 'Проба игры, версия {v}. Очки в профиль не идут.', again: 'Сыграть ещё', about: 'Об игре' },
-  uz: { you: 'Siz', robot: 'Robot', foes: 'Raqiblar soni', play: 'Robot bilan oʻynash', alone: 'Oʻynash', note: 'Oʻyin namunasi, {v} versiya. Ochkolar profilga yozilmaydi.', again: 'Yana oʻynash', about: 'Oʻyin haqida' },
+const TEXT: Record<Lang, { you: string; robot: string; foes: string; play: string; alone: string; note: string; again: string; about: string; how: string; together: string }> = {
+  en: { you: 'You', robot: 'Robot', foes: 'Opponents', play: 'Play with a robot', alone: 'Play', note: 'Trial, version {v}. Points are not saved to a profile.', again: 'Play again', about: 'About the game', how: 'How to play', together: 'Together' },
+  ru: { you: 'Вы', robot: 'Робот', foes: 'Сколько соперников', play: 'Играть с роботом', alone: 'Играть', note: 'Проба игры, версия {v}. Очки в профиль не идут.', again: 'Сыграть ещё', about: 'Об игре', how: 'Как играем', together: 'Вместе' },
+  uz: { you: 'Siz', robot: 'Robot', foes: 'Raqiblar soni', play: 'Robot bilan oʻynash', alone: 'Oʻynash', note: 'Oʻyin namunasi, {v} versiya. Ochkolar profilga yozilmaydi.', again: 'Yana oʻynash', about: 'Oʻyin haqida', how: 'Qanday oʻynaymiz', together: 'Birga' },
 };
 let lang = langOf(new URLSearchParams(location.search).get('lang') ?? navigator.language);
 
@@ -32,18 +32,26 @@ let view: MatchView | null = null;
 let timer = 0;
 
 /** Вы и роботы. */
-const seats = (total: number): ScreenPlayer[] => Array.from({ length: total }, (_, i) =>
-  ({ id: `p${i + 1}`, name: i === 0 ? TEXT[lang].you : i === 1 ? TEXT[lang].robot : `${TEXT[lang].robot} ${i}`, color: i, robot: i > 0, avatar: critterUrl(i), online: true }));
+const seats = (total: number, team = 0): ScreenPlayer[] => Array.from({ length: total }, (_, i) =>
+  ({ id: `p${i + 1}`, name: i === 0 ? TEXT[lang].you : i === 1 ? TEXT[lang].robot : `${TEXT[lang].robot} ${i}`, color: i, robot: i > 0, avatar: critterUrl(i), online: true, ...(team && { team: Math.floor(i / team) }) }));
 const least = manifest.robot ? Math.max(2, manifest.players.min) : 1;
-let total = least;
-let players = seats(total);
+/** Составы: сначала команды, если они есть, потом каждый за себя. */
+const size = manifest.robot ? manifest.players.teams : 0;
+const crews: { total: number; team: number }[] = [
+  ...(size ? Array.from({ length: manifest.players.max / size }, (_, i) => ({ total: (i + 1) * size, team: size })).filter((c) => c.total >= least) : []),
+  ...Array.from({ length: Math.max(1, manifest.players.max - least + 1) }, (_, i) => ({ total: least + i, team: 0 })),
+];
+let crew = crews[0]!;
+let players = seats(crew.total, crew.team);
+const crewName = (c: typeof crew) => (c.team && c.total === c.team ? TEXT[lang].together : size ? Array(c.team ? c.total / c.team : c.total).fill(c.team || 1).join(':') : String(c.total - 1));
 
 // Если игра на компанию, соперников можно выбрать.
 if (manifest.robot && manifest.players.max > least) {
   const box = document.createElement('fieldset');
   box.className = 'foes';
-  box.innerHTML = `<legend id="foes"></legend>${Array.from({ length: manifest.players.max - least + 1 }, (_, i) => `<label><input type="radio" name="foes" value="${least + i}"${i ? '' : ' checked'}><span>${least + i - 1}</span></label>`).join('')}`;
-  box.onchange = (e) => (total = Number((e.target as HTMLInputElement).value));
+  if (size) box.classList.add('crews');
+  box.innerHTML = `<legend id="foes"></legend>${crews.map((_, i) => `<label><input type="radio" name="foes" value="${i}"${i ? '' : ' checked'}><span></span></label>`).join('')}`;
+  box.onchange = (e) => (crew = crews[Number((e.target as HTMLInputElement).value)]!);
   $('play').before(box);
 }
 
@@ -52,10 +60,11 @@ function speak() {
   const { title, about, rules } = localize(manifest, lang), t = TEXT[lang];
   document.documentElement.lang = lang;
   document.title = title;
-  for (const [id, text] of Object.entries({ title, about, rules, play: manifest.robot ? t.play : t.alone, note: t.note.replace('{v}', manifest.version), foes: t.foes })) {
+  for (const [id, text] of Object.entries({ title, about, rules, play: manifest.robot ? t.play : t.alone, note: t.note.replace('{v}', manifest.version), foes: size ? t.how : t.foes })) {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   }
+  document.querySelectorAll('.foes span').forEach((el, i) => (el.textContent = crewName(crews[i]!)));
   $('langs').replaceChildren(...LANGS.map((l) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -81,10 +90,10 @@ function play(copy?: string) {
   $('match').hidden = false;
   if (copy) {
     match = Match.restore(game, manifest, robot, copy, now());
-    players = seats(match.players.length);
+    players = seats(match.players.length, match.players[0]!.team === undefined ? 0 : size);
     match.connect(ME, true, now());
   } else {
-    players = seats(total);
+    players = seats(crew.total, crew.team);
     match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
   }
   view = mountMatch($('match'), {
