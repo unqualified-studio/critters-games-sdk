@@ -86,7 +86,9 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         get insets() { return insets; },
         timeLeft() {
           const t = frame?.timer;
-          return !t ? 0 : t.held ? t.left : Math.max(0, t.left - (performance.now() - at));
+          if (!t || !frame) return 0;
+          // На паузе и на отсчёте перед продолжением время матча стоит, поэтому и часы стоят.
+          return t.held || frame.paused ? t.left : Math.max(0, t.left - Math.max(0, performance.now() - at - frame.hold));
         },
         act: (a, p = {}) => send({ t: 'act', a, p }),
         input: (s, v) => send({ t: 'input', s, v }),
