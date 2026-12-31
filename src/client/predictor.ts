@@ -14,10 +14,21 @@ type Options<S, I> = {
 };
 export type Predictor<S> = { readonly state: S | null; /** Где рисовать предмет, с учётом сглаживания. */ at(body: string): Point; stop(): void };
 
+/** По одному ходы доходят не быстрее, а пакетов вдвое больше: проверено замером. */
 const SEND_EVERY = 2;
 const MAX_PENDING = 90;
 /** За это время от поправки сервера остаётся треть. Быстрее - заметны рывки, медленнее - предмет плывёт. */
 const SMOOTH_MS = 400;
+
+/**
+ * Округляет дробные числа действия до четырёх знаков: на глаз разницы нет, а по сети число идёт в несколько раз короче.
+ * Своя физика и сервер обязаны получить одно и то же, поэтому округляйте до того, как действие сыграно на экране.
+ */
+export function short<T>(v: T): T {
+  if (typeof v === 'number') return (Number.isFinite(v) ? Math.round(v * 10_000) / 10_000 : v) as T;
+  if (typeof v !== 'object' || v === null) return v;
+  return (Array.isArray(v) ? v.map(short) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, short(x)]))) as T;
+}
 
 /**
  * Своё действие видно сразу, не дожидаясь сервера. Каждый кадр сервера проигрываем вперёд
@@ -63,7 +74,7 @@ export function createPredictor<S, I>(client: GameClient<S>, o: Options<S, I>): 
       behind -= dt;
       if (!client.online) pending = [], unsent = [];
       if (!state || stopped || !client.online) continue;
-      const value = o.input(state);
+      const value = short(o.input(state));
       pending.push({ seq: ++seq, value });
       if (pending.length > MAX_PENDING) pending.shift();
       unsent.push(value);

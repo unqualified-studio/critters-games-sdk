@@ -383,7 +383,7 @@ describe('нечестный игрок', () => {
     expect([f.paused, f.scores.p1, (f.v as any).t > 100]).toEqual([false, 1, true]);
     m.input('p2', 1, [{ d: 0 }]);
     m.tick(95_020);
-    expect(m.frames(['p1', 'p2']).map((x) => JSON.parse(x))).toEqual([m.frame('p1'), m.frame('p2')] as any);
+    expect(m.frames(['p1', 'p2'])).toEqual([m.frame('p1'), m.frame('p2')] as any);
   });
 
   it('раздутое действие не попадает в кадры', () => {
