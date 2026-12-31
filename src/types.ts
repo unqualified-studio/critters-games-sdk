@@ -1,7 +1,7 @@
 import type { Lang } from './lang.ts';
 
 /** Игрок, каким его видит игра. id действует только в этом матче: p1, p2 и так далее. */
-export type Player = { id: string; name: string; color: number; robot: boolean };
+export type Player = { id: string; name: string; color: number; robot: boolean; /** Номер команды с нуля. Нет поля - каждый за себя. */ team?: number };
 
 /** Аватарка нужна только экрану, поэтому правила её не получают. */
 export type ScreenPlayer = Player & { avatar: string; online: boolean };

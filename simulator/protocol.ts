@@ -2,7 +2,7 @@ import type { CheckResult } from '../src/check.ts';
 import type { Manifest } from '../src/manifest.ts';
 import type { Frame, MatchResult, ScreenPlayer } from '../src/types.ts';
 
-export type Setup = { players: number; solo: boolean };
+export type Setup = { players: number; solo: boolean; /** Командами, а не каждый за себя. */ teams?: boolean };
 export type ToPage =
   | { t: 'start'; run: number; manifest: Manifest; players: ScreenPlayer[]; setup: Setup; checks: CheckResult[] }
   | { t: 'error'; error: string }

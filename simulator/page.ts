@@ -103,12 +103,13 @@ function receive(m: ToPage) {
   switch (m.t) {
     case 'start': {
       fail(null);
-      const { min, max, options } = m.manifest.players;
+      const { min, max, options, teams } = m.manifest.players;
       document.title = `${m.manifest.title} - симулятор Critters`;
       $('title').textContent = m.manifest.title;
       $('version').textContent = `${m.manifest.id} ${m.manifest.version}`;
-      count = m.setup.solo ? 'solo' : String(m.setup.players);
+      count = m.setup.solo ? 'solo' : `${m.setup.players}${m.setup.teams ? 't' : ''}`;
       const sizes = (options.length ? options : Array.from({ length: max - min + 1 }, (_, i) => min + i)).map((n): [string, string] => [String(n), String(n)]);
+      for (let n = teams; teams && n <= max; n += teams) if (n >= min) sizes.push([`${n}t`, n === teams ? 'Одна команда' : Array(n / teams).fill(teams).join(' на ')]);
       choice('count', m.manifest.robot ? [...sizes, ['solo', 'С роботом']] : sizes, count, (v) => { count = v; fresh(); });
       showChecks(m.checks);
       if (m.run === run) return;
@@ -159,7 +160,7 @@ function showChecks(list: (ToPage & { t: 'checks' })['list']) {
   }));
 }
 
-const fresh = () => send({ t: 'new', players: count === 'solo' ? 2 : Number(count), solo: count === 'solo' });
+const fresh = () => send({ t: 'new', players: count === 'solo' ? 2 : parseInt(count), solo: count === 'solo', teams: count.endsWith('t') });
 $('again').onclick = fresh;
 $('restart').onclick = () => send({ t: 'restart' });
 $('skip').onclick = () => send({ t: 'skip' });

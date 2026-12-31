@@ -7,7 +7,7 @@ import { critterUrl } from '../src/critters.ts';
 import { Match, WARMUP_MS } from '../src/engine/match.ts';
 import { gameCsp } from '../src/host/index.ts';
 import type { Player } from '../src/types.ts';
-import type { FromPage, ToPage } from './protocol.ts';
+import type { FromPage, Setup, ToPage } from './protocol.ts';
 
 const NAMES = ['Аня', 'Боря', 'Вера', 'Глеб', 'Даша', 'Егор', 'Жанна', 'Захар'];
 const LOG_MAX = 200;
@@ -22,7 +22,7 @@ export async function simulate(dir: string, port: number) {
   let match: Match | null = null;
   let players: Player[] = [];
   let online = new Set<string>();
-  let setup = { players: 2, solo: false };
+  let setup: Setup = { players: 2, solo: false };
   /** Насколько промотали время вперёд. */
   let skew = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,7 +48,7 @@ export async function simulate(dir: string, port: number) {
       module = mod;
       error = null;
       const { min, max, options } = built.manifest.players;
-      setup = { players: options.length && !options.includes(setup.players) ? options[0]! : Math.min(max, Math.max(min, setup.players)), solo: setup.solo && built.manifest.robot };
+      setup = { players: options.length && !options.includes(setup.players) ? options[0]! : Math.min(max, Math.max(min, setup.players)), solo: setup.solo && built.manifest.robot, teams: setup.teams && !!built.manifest.players.teams };
       begin();
     } catch (err) {
       error = (err as Error).message;
@@ -59,10 +59,11 @@ export async function simulate(dir: string, port: number) {
 
   function begin() {
     const { manifest } = built!;
+    const size = manifest.players.teams;
     const n = setup.solo ? Math.max(2, manifest.players.min) : setup.players;
     players = Array.from({ length: n }, (_, i) => {
       const robot = setup.solo && i > 0;
-      return { id: `p${i + 1}`, name: robot ? 'Робот' : NAMES[i]!, color: i, robot };
+      return { id: `p${i + 1}`, name: robot ? 'Робот' : NAMES[i]!, color: i, robot, ...(size && (setup.teams || setup.solo) && { team: Math.floor(i / size) }) };
     });
     online = new Set(players.filter((p) => !p.robot).map((p) => p.id));
     run++;
@@ -121,7 +122,7 @@ export async function simulate(dir: string, port: number) {
 
   function command(m: FromPage) {
     if (m.t === 'new') {
-      setup = { players: m.players, solo: m.solo };
+      setup = { players: m.players, solo: m.solo, teams: m.teams };
       return built && begin();
     }
     if (!match || !built || !module) return;
