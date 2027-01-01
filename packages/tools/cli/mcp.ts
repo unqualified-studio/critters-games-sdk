@@ -90,7 +90,7 @@ export function serveMcp(folder: string) {
     const mcp = new McpServer({ name: 'critters-games', version: pkg.version }, {
       instructions: 'Разработка игр для Critters. Порядок: read_guide, create_game, правка файлов, check_game, start_simulator или build_demo, upload_draft. '
         + 'Если автор не может открыть симулятор на этом компьютере, соберите build_demo и дайте ему ссылку на страницу. '
-        + 'upload_draft загружает черновик, его видят только администраторы. Открыть игру игрокам отсюда нельзя.',
+        + 'upload_draft загружает черновик, его видят автор и администраторы. На проверку черновик отправляет сам автор командой critters submit, когда сыграет в него.',
     });
     const read = { readOnlyHint: true, openWorldHint: false };
     const local = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -132,7 +132,7 @@ export function serveMcp(folder: string) {
         return say('Симулятор остановлен.');
       }));
     mcp.registerTool('upload_draft', {
-      title: 'Загрузить черновик', description: 'Проверяет игру и отправляет на платформу черновиком. Игроки его не увидят, пока администратор не опубликует. Опубликованную версию заменить нельзя: сначала увеличьте version в game.json и опишите изменения в changes.',
+      title: 'Загрузить черновик', description: 'Проверяет игру и отправляет на платформу черновиком. Игроки его не увидят, пока администратор не одобрит версию. Опубликованную версию заменить нельзя: сначала увеличьте version в game.json и опишите изменения в changes.',
       annotations: { ...local, openWorldHint: true }, inputSchema: z.object({ game }),
     }, guarded(async (a) => {
       const to = access();

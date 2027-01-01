@@ -1,47 +1,102 @@
 #!/usr/bin/env bun
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { type Built, buildGame } from '@unqualified-studio/critters-sdk/build';
 import { type CheckResult, type GameModule, checkGame } from '@unqualified-studio/critters-sdk/check';
+import { LANGS } from '@unqualified-studio/critters-sdk/manifest';
 import { access, forget, platformUrl, remember, upload, whoami } from './account.ts';
+import { type Changes, PICTURES, PLAIN, TEXTS, edit } from './edit.ts';
+import { rollback, status, submit, visible, withdraw } from './manage.ts';
+import { Cancelled, answer, bold, busy, cyan, dim, fail, live, next, ok, pad, red, say, table, title, warn } from './ui.ts';
 import pkg from '../package.json';
 
-const HELP = `critters ${pkg.version} - инструменты для игр Critters
+const GROUPS: [string, [string, string][]][] = [
+  ['Создать и проверить', [
+    ['new <имя>', 'новая игра из шаблона, с --realtime - с физикой'],
+    ['dev [папка]', 'симулятор: телефоны, робот, задержка, обрывы'],
+    ['check [папка]', 'проверить, как это сделает платформа'],
+    ['edit [папка]', 'название, описание, цвет, переводы и картинки'],
+    ['demo [папка]', 'страница для игры с роботом без сервера'],
+    ['pack [папка]', 'архив игры'],
+  ]],
+  ['Выпустить', [
+    ['publish [папка]', 'отправить черновик, с --submit - сразу на проверку'],
+    ['submit [игра]', 'отправить черновик на проверку'],
+    ['withdraw [игра]', 'снять с проверки'],
+  ]],
+  ['Управлять', [
+    ['status [игра]', 'ваши игры, версии и решения'],
+    ['rollback [версия] [игра]', 'вернуться на одобренную версию'],
+    ['hide [игра]', 'скрыть из каталога'],
+    ['show [игра]', 'вернуть в каталог'],
+  ]],
+  ['Доступ', [
+    ['login', 'запомнить ключ автора из студии'],
+    ['logout', 'забыть ключ'],
+    ['mcp [папка с играми]', 'MCP-сервер для Claude'],
+  ]],
+];
 
-  critters login                     запомнить ключ автора из студии
-  critters new <имя> [--realtime]    создать игру и поставить зависимости
-  critters dev [папка] [--port N]    симулятор платформы: телефоны, робот, задержка, обрывы
-  critters check [папка]             проверить игру, как это сделает платформа
-  critters publish [папка]           проверить, собрать и отправить черновик на платформу
-  critters status                    ваши игры на платформе
-  critters pack [папка]              проверить и собрать архив для платформы
-  critters demo [папка]              собрать страницу, где можно сыграть с роботом без сервера
-  critters mcp [папка с играми]      MCP-сервер: Claude сам создаёт, проверяет и загружает игры
-  critters logout                    забыть ключ
+const OPTIONS: [string, string][] = [
+  ...Object.entries(TEXTS).map(([k, v]): [string, string] => [`--${k} "текст"`, v]),
+  ['--version 1.1.0', 'Версия'],
+  ['--color "#a1b2c3"', 'Цвет'],
+  ['--lang en', `Язык текстов: ${LANGS.join(', ')}`],
+  ['--cover файл', 'Обложка, так же --poster, --icon, --shot-1 ... --shot-6'],
+];
 
-В GitHub Actions ключ берётся из CRITTERS_TOKEN.`;
+const help = () => say(
+  title('critters', pkg.version), '',
+  ...GROUPS.flatMap(([name, rows]) => [bold(name), table(rows.map(([k, v]) => [pad(k, 26), v])), '']),
+  bold('Параметры edit'), table(OPTIONS.map(([k, v]) => [pad(k, 26), v])), '',
+  dim('Игру можно не указывать, если вы в её папке. Вопросы пропускает --yes.'),
+  dim('В GitHub Actions ключ берётся из CRITTERS_TOKEN.'),
+);
 
-const [command, ...rest] = process.argv.slice(2);
-const flag = (name: string) => rest.includes(`--${name}`);
-const option = (name: string) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : undefined);
-const values = rest.filter((a, i) => !a.startsWith('--') && !['--port'].includes(rest[i - 1] ?? ''));
-const dir = resolve(values[0] ?? '.');
+function parse() {
+  const text = { type: 'string' } as const, on = { type: 'boolean' } as const;
+  try {
+    return parseArgs({
+      args: process.argv.slice(2), allowPositionals: true,
+      options: {
+        help: { ...on, short: 'h' }, yes: { ...on, short: 'y' }, realtime: on, 'no-install': on, submit: on, port: text, lang: text,
+        ...Object.fromEntries([...Object.keys(TEXTS), ...Object.keys(PLAIN), ...PICTURES].map((k) => [k, text])),
+      },
+    });
+  } catch (err) {
+    const name = /--?[\w-]+/.exec((err as Error).message)?.[0];
+    return die((err as { code?: string }).code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' ? `Нет такого параметра: ${name}. Список: critters help` : `У параметра ${name ?? ''} неверное значение. Список: critters help`);
+  }
+}
 
 function die(message: string): never {
-  console.error(message);
+  console.error(fail(message.replaceAll('\n', '\n  ')));
   process.exit(1);
 }
+
+const { values: flags, positionals: [asked, ...values] } = parse();
+const given = flags as Record<string, string | boolean | undefined>;
+const flag = (name: string) => given[name] === true;
+const dir = resolve(values[0] ?? '.');
 
 const SDK = '@unqualified-studio/critters-sdk';
 const REGISTRY = 'https://npm.unqualified.uz/';
 
-async function create(name: string | undefined) {
-  if (!name || !/^[a-z][a-z0-9-]{1,29}$/.test(name)) die('Имя игры: латинские буквы, цифры и дефисы, например critters new find-pair');
+const NAME = /^[a-z][a-z0-9-]{1,29}$/;
+
+async function create(name: string | undefined, realtime: boolean) {
+  if (!name && live) {
+    const { select, text } = await import('@clack/prompts');
+    name = await answer(text({ message: 'Имя игры', placeholder: 'find-pair', validate: (v) => (NAME.test(v ?? '') ? undefined : 'Латинские буквы, цифры и дефисы') }));
+    realtime ||= await answer(select({ showInstructions: false, message: 'Как играют?', options: [{ value: false, label: 'По ходам' }, { value: true, label: 'В реальном времени', hint: 'с физикой' }] }));
+  }
+  if (!name || !NAME.test(name)) die('Имя игры: латинские буквы, цифры и дефисы, например critters new find-pair');
   const target = resolve(name);
   if (existsSync(target) && readdirSync(target).length) die(`Папка ${name} уже есть, и в ней что-то лежит.`);
   mkdirSync(target, { recursive: true });
   const json = (file: string, value: unknown) => writeFileSync(join(target, file), `${JSON.stringify(value, null, 2)}\n`);
-  for (const from of ['common', flag('realtime') ? 'realtime' : 'turns']) {
+  for (const from of ['common', realtime ? 'realtime' : 'turns']) {
     cpSync(join(import.meta.dir, '../templates', from), target, { recursive: true, filter: (f) => !/[\\/]templates[\\/]\w+[\\/]dist/.test(f) });
   }
   const read = (file: string) => readFileSync(join(target, file), 'utf8');
@@ -55,26 +110,25 @@ async function create(name: string | undefined) {
   });
   writeFileSync(join(target, '.gitignore'), 'node_modules/\ndist/\n');
   writeFileSync(join(target, '.npmrc'), `@unqualified-studio:registry=${REGISTRY}\n`);
-  console.log(`Игра создана: ${target}`);
+  say(ok(`Игра ${bold(name)} создана`), dim(`  ${target}`), !flag('no-install') && '');
   if (!flag('no-install')) {
     const code = await Bun.spawn([process.execPath, 'install'], { cwd: target, stdio: ['ignore', 'inherit', 'inherit'] }).exited;
     if (code) die(`\nЗависимости не поставились. Проверьте интернет и повторите bun install в папке ${name}.`);
   }
-  console.log(`\n  cd ${name}${flag('no-install') ? '\n  bun install' : ''}\n  bun run dev`);
+  say('', next(`cd ${name}`, 'перейти в папку игры'), flag('no-install') && next('bun install', 'поставить зависимости'), next('bun run dev', 'открыть симулятор'), next('critters edit', 'название, описание и картинки'));
 }
 
 async function login() {
   const url = platformUrl();
-  let token: string | symbol;
+  let token: string;
   if (process.stdin.isTTY) {
-    const { isCancel, password } = await import('@clack/prompts');
-    token = await password({ message: `Ключ автора из студии ${url}` });
-    if (isCancel(token)) die('Отменено.');
+    const { password } = await import('@clack/prompts');
+    token = await answer(password({ message: `Ключ автора из студии ${url}` }));
   } else token = await Bun.stdin.text();
-  const key = String(token ?? '').trim();
+  const key = (token ?? '').trim();
   if (!/^[\x21-\x7e]+$/.test(key)) die('Ключ пустой или скопирован не целиком.');
-  const { name } = await whoami({ url, token: key });
-  console.log(`Вы вошли: ${name}. Ключ лежит в ${remember({ url, token: key })}`);
+  const { name } = await busy('Проверяю ключ', () => whoami({ url, token: key }));
+  say(ok(`Вы вошли: ${bold(name)}`), dim(`  Ключ лежит в ${remember({ url, token: key })}`), '', next('critters status', 'ваши игры'));
 }
 
 const signed = () => access() ?? die('Сначала войдите: critters login. Ключ выдаёт студия в профиле Critters.');
@@ -86,59 +140,87 @@ export async function load(built: Built): Promise<GameModule> {
 
 function report(results: CheckResult[]): boolean {
   for (const r of results) {
-    console.log(`${r.ok ? '✓' : r.warning ? '!' : '✗'} ${r.title}`);
-    if (r.detail) console.log(`  ${r.detail.replaceAll('\n', '\n  ')}`);
+    say((r.ok ? ok : r.warning ? warn : (s: string) => `${red('✗')} ${s}`)(r.title), r.detail && dim(`  ${r.detail.replaceAll('\n', '\n  ')}`));
   }
   return results.every((r) => r.ok || r.warning);
 }
 
 async function verified(): Promise<Built> {
-  const built = await buildGame(dir);
-  if (!report(checkGame(await load(built), built.manifest))) die('\nИгра не прошла проверки.');
+  const built = await busy('Собираю игру', () => buildGame(dir));
+  if (!report(checkGame(await load(built), built.manifest))) die('Игра не прошла проверки.');
   return built;
 }
 
 const kb = (n: number) => `${Math.ceil(n / 1024)} КБ`;
 
-try {
-  if (command === 'new') await create(values[0]);
-  else if (command === 'login') await login();
-  else if (command === 'logout') {
+async function publish() {
+  const to = signed();
+  const { manifest, zip } = await verified();
+  const { game } = await busy('Отправляю на платформу', () => upload(to, zip)).catch((err: Error) => die(`Платформа не приняла игру:\n${err.message}`));
+  say('', ok(`${bold(manifest.title)} ${manifest.version} на платформе. Это черновик: его видите вы и администраторы.`));
+  if (flag('submit')) return submit(to, flag('yes'), game.id, game.rev);
+  say('', `  ${dim('Сыграйте в черновик в Critters на телефоне, затем:')}`, next(`critters submit ${game.id}`, 'отправить на проверку'));
+}
+
+const COMMANDS: Record<string, () => unknown> = {
+  new: () => create(values[0], flag('realtime')),
+  login,
+  logout: () => {
     forget();
-    console.log('Ключ удалён с этого компьютера. Отключить его совсем можно в студии.');
-  } else if (command === 'status') {
-    const { name, games } = await whoami(signed());
-    console.log([name, ...games.map((g) => `  ${g.id}  ${g.title}  ${[g.live && `открыта ${g.live}`, g.draft && `черновик ${g.draft}`].filter(Boolean).join(', ')}`)].join('\n'));
-    if (!games.length) console.log('Игр пока нет.');
-  }
-  else if (command === 'dev') {
+    say(ok('Ключ удалён с этого компьютера. Отключить его совсем можно в студии.'));
+  },
+  status: () => status(signed(), values[0]),
+  submit: () => submit(signed(), flag('yes'), values[0]),
+  withdraw: () => withdraw(signed(), values[0]),
+  hide: () => visible(signed(), false, values[0], flag('yes')),
+  show: () => visible(signed(), true, values[0], flag('yes')),
+  rollback: () => rollback(signed(), values, flag('yes')),
+  edit: () => edit(dir, Object.fromEntries([...Object.keys(TEXTS), ...Object.keys(PLAIN), ...PICTURES].filter((k) => typeof given[k] === 'string').map((k) => [k, given[k]])) as Changes, given.lang as string | undefined),
+  dev: async () => {
     const { simulate } = await import('../simulator/server.ts');
-    await simulate(dir, Number(option('port')) || 4400);
-  } else if (command === 'check') {
+    await simulate(dir, Number(given.port) || 4400);
+  },
+  check: async () => {
     await verified();
-    console.log('\nВсё в порядке.');
-  } else if (command === 'pack') {
+    say('', ok('Всё в порядке.'));
+  },
+  pack: async () => {
     const { manifest, zip } = await verified();
     const file = join(dir, 'dist', `${manifest.id}-${manifest.version}.zip`);
     await Bun.write(file, zip);
-    console.log(`\nАрхив: ${file} (${kb(zip.length)})`);
-  } else if (command === 'demo') {
+    say('', ok(`Архив: ${file} (${kb(zip.length)})`));
+  },
+  demo: async () => {
     const { buildDemo } = await import('../simulator/demo-build.ts');
     const out = join(dir, 'dist', 'demo');
     const files = await buildDemo(await verified(), out);
-    console.log(`\nСтраница: ${out}\nФайлы: ${files.join(', ')}`);
-  } else if (command === 'publish') {
-    const to = signed();
-    const { manifest, zip } = await verified();
-    await upload(to, zip).catch((err: Error) => die(`\nПлатформа не приняла игру:\n${err.message}`));
-    console.log(`\n${manifest.title} ${manifest.version} на платформе. Это черновик: игроки его не видят, пока версию не откроют.`);
-  } else if (command === 'mcp') {
+    say('', ok(`Страница: ${out}`), dim(`  Файлы: ${files.join(', ')}`));
+  },
+  publish,
+  mcp: async () => {
     const { serveMcp } = await import('./mcp.ts');
     serveMcp(dir);
-  } else {
-    console.log(HELP);
-    if (command && command !== 'help') process.exit(1);
-  }
+  },
+  help,
+};
+
+async function menu(): Promise<string> {
+  const { select } = await import('@clack/prompts');
+  const inGame = existsSync(join(dir, 'game.json')), known = !!access();
+  const names = [...(inGame ? ['dev', 'check', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'rollback', 'hide', 'show'] : ['login']), 'help'];
+  const about = new Map(GROUPS.flatMap(([, rows]) => rows.map(([k, v]) => [k.split(' ')[0]!, v] as const)));
+  say(title('critters', pkg.version));
+  return answer(select({ showInstructions: false, message: 'Что сделать?', maxItems: 12, options: names.map((value) => ({ value, label: value, hint: about.get(value) ?? 'все команды' })) }));
+}
+
+try {
+  const command = flag('help') ? 'help' : asked ?? (live ? await menu() : 'help');
+  if (!Object.hasOwn(COMMANDS, command)) die(`Нет команды ${cyan(command)}. Список: critters help`);
+  await COMMANDS[command]!();
 } catch (err) {
+  if (err instanceof Cancelled) {
+    say(dim('Отменено.'));
+    process.exit(1);
+  }
   die((err as Error).message);
 }

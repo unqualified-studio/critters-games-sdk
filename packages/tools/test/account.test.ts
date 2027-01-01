@@ -13,7 +13,7 @@ const platform = Bun.serve({
     seen.push(`${req.method} ${new URL(req.url).pathname} ${req.headers.get('authorization')}`);
     await req.arrayBuffer();
     if (req.headers.get('authorization') !== 'Bearer good-key') return Response.json({ errors: ['Ключ не подходит.'] }, { status: 403 });
-    return Response.json(req.method === 'GET' ? { name: 'Аня', games: [{ id: 'find-pair', title: 'Пары', live: null, draft: '1.0.0' }] } : { game: {} });
+    return Response.json(req.method === 'GET' ? { name: 'Аня', games: [{ id: 'find-pair', title: 'Пары', live: null, draft: '1.0.0', rev: 'r1', review: null, hidden: false, hiddenBy: null, people: 0, stars: 0, votes: 0, approved: [] }] } : { game: {} });
   },
 });
 const url = `http://localhost:${platform.port}`;
@@ -52,7 +52,7 @@ describe('вход и публикация', () => {
     expect(good).toMatchObject({ code: 0, text: expect.stringContaining('Аня') });
     expect(good.text).not.toContain('good-key');
     expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect((await critters(['status'])).text).toContain('find-pair  Пары  черновик 1.0.0');
+    expect((await critters(['status'])).text).toMatch(/Пары  find-pair\n.*1\.0\.0  черновик/);
   });
 
   it('сохранённый ключ не уходит на другой адрес', async () => {
