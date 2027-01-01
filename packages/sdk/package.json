@@ -1,6 +1,6 @@
 {
   "name": "@unqualified-studio/critters-sdk",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Игры для Critters: правила, экран, движок матча, проверки",
   "license": "MIT",
   "repository": {

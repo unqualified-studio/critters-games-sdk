@@ -63,6 +63,13 @@ describe('управление играми', () => {
     expect(calls.map((c) => c.body)).toEqual([{ op: 'hide' }, { op: 'rollback', version: '1.0.0' }]);
   });
 
+  it('добавляет в историю только открытую игру', async () => {
+    expect((await critters(['story'], project)).text).toContain('Кости 1.1.0 в вашей истории');
+    expect(calls).toEqual([{ path: '/api/author/games/dice', body: { op: 'story' } }]);
+    expect(await critters(['story', 'pairs'])).toMatchObject({ code: 1, text: expect.stringContaining('не в каталоге') });
+    expect(calls).toHaveLength(1);
+  });
+
   it('с правом публиковать спрашивает согласие и открывает сразу', async () => {
     rights = ['publish'];
     const { text } = await critters(['status', 'dice']);

@@ -67,7 +67,7 @@ export async function submit(to: Access, yes: boolean, name?: string, rev?: stri
   if (!build) throw new Error(`У «${g.title}» нет черновика. Загрузите новую версию: critters publish`);
   if (trusted(g)) await agree(`Открыть «${g.title}» ${g.draft} всем игрокам? Если версия просит новые доступы, она уйдёт на проверку.`, yes);
   const after = await busy(trusted(g) ? 'Открываю версию' : 'Отправляю на проверку', () => manage(to, g.id, { op: 'submit', rev: build }));
-  if (after?.live === g.draft && !after?.review) return say(ok(`${bold(g.title)} ${g.draft} уже в каталоге.`));
+  if (after?.live === g.draft && !after?.review) return say(ok(`${bold(g.title)} ${g.draft} уже в каталоге.`), next(`critters story ${g.id}`, 'рассказать друзьям в истории'));
   say(ok(`${bold(g.title)} ${g.draft} на проверке. О решении напишет бот, состояние покажет ${cyan('critters status')}.`));
 }
 
@@ -75,6 +75,13 @@ export async function withdraw(to: Access, name?: string) {
   const g = await choose(to, name);
   await busy('Снимаю с проверки', () => manage(to, g.id, { op: 'withdraw' }));
   say(ok(`${bold(g.title)} ${g.draft ?? ''} больше не на проверке. Черновик остался.`));
+}
+
+export async function story(to: Access, name?: string) {
+  const g = await choose(to, name);
+  if (!g.live || g.hidden) throw new Error(`«${g.title}» сейчас не в каталоге. В историю можно добавить только открытую игру.`);
+  await busy('Добавляю в историю', () => manage(to, g.id, { op: 'story' }));
+  say(ok(`${bold(g.title)} ${g.live} в вашей истории. Друзья увидят её 24 часа, удалить можно в Critters.`));
 }
 
 export async function visible(to: Access, on: boolean, name: string | undefined, yes: boolean) {
