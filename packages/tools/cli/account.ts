@@ -1,0 +1,56 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export const PLATFORM = 'https://critters.neowise.uz';
+export type Access = { url: string; token: string };
+export type Author = { name: string; games: { id: string; title: string; live: string | null; draft: string | null }[] };
+
+const file = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'critters', 'access.json');
+
+export function platformUrl(raw = process.env.CRITTERS_URL || PLATFORM): string {
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  const local = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!url || (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))) throw new Error(`Адрес платформы должен начинаться с https: ${raw}`);
+  return url.href.replace(/\/+$/, '');
+}
+
+function saved(): Access | null {
+  if (!existsSync(file())) return null;
+  try {
+    const { url, token } = JSON.parse(readFileSync(file(), 'utf8'));
+    return typeof url === 'string' && typeof token === 'string' ? { url, token } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function access(): Access | null {
+  const url = platformUrl();
+  const token = process.env.CRITTERS_TOKEN?.trim();
+  if (token) return { url, token };
+  const known = saved();
+  return known?.url === url ? known : null;
+}
+
+export function remember(a: Access): string {
+  mkdirSync(dirname(file()), { recursive: true, mode: 0o700 });
+  writeFileSync(file(), `${JSON.stringify(a)}\n`, { mode: 0o600 });
+  chmodSync(file(), 0o600);
+  return file();
+}
+
+export const forget = () => rmSync(file(), { force: true });
+
+async function ask(a: Access, path: string, init: RequestInit = {}): Promise<unknown> {
+  const res = await fetch(`${a.url}${path}`, {
+    ...init, redirect: 'error', headers: { ...init.headers as Record<string, string>, authorization: `Bearer ${a.token}` },
+  }).catch((err: Error) => { throw new Error(`Платформа ${a.url} не отвечает: ${err.message}`); });
+  const body = await res.json().catch(() => null) as { errors?: string[] } | null;
+  if (res.ok) return body;
+  throw new Error(body?.errors?.join('\n') ?? (res.status === 403 ? 'Платформа не приняла ключ. Получите новый в студии и выполните critters login.' : `Платформа ответила ${res.status}.`));
+}
+
+export const whoami = (a: Access) => ask(a, '/api/author') as Promise<Author>;
+export const upload = (a: Access, zip: Uint8Array) =>
+  ask(a, '/api/games', { method: 'POST', body: new Blob([zip as Uint8Array<ArrayBuffer>]), headers: { 'content-type': 'application/zip' } });

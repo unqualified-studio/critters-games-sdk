@@ -1,44 +1,16 @@
 {
-  "name": "@critters/sdk",
-  "version": "0.1.0",
-  "description": "Игры для Critters: правила, экран, локальный симулятор платформы",
+  "name": "critters-games-sdk",
   "private": true,
-  "license": "MIT",
-  "repository": "github:unqualified-studio/critters-games-sdk",
   "type": "module",
-  "bin": {
-    "critters": "./cli/index.ts"
-  },
-  "exports": {
-    ".": "./src/index.ts",
-    "./client": "./src/client/index.ts",
-    "./react": "./src/client/react.tsx",
-    "./theme.css": "./src/client/theme.css",
-    "./host": "./src/host/index.ts",
-    "./engine": "./src/engine/index.ts",
-    "./manifest": "./src/manifest.ts",
-    "./archive": "./src/archive.ts",
-    "./build": "./src/build.ts",
-    "./check": "./src/check.ts",
-    "./wire": "./src/wire.ts"
-  },
-  "files": ["src", "cli", "simulator", "templates", "!templates/*/dist", "art/*-template.png", "README.md"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "dev": "bun cli/index.ts dev templates/turns"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/server": "2.6.0",
-    "fflate": "0.8.4",
-    "zod": "4.6.7"
-  },
-  "peerDependencies": {
-    "react": "^19",
-    "react-dom": "^19"
+    "dev": "bun packages/tools/cli/index.ts dev packages/tools/templates/turns"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.6.0",
     "@types/bun": "1.5.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
