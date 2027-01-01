@@ -26,3 +26,20 @@ jobs:
           cd "$(mktemp -d)"
           bun "$GITHUB_WORKSPACE/cli/index.ts" new demo-game --sdk file:/tmp/critters-sdk-0.1.0.tgz
           cd demo-game && bun install && bun run typecheck && bun run check
+  # Игры ставят SDK по тегу версии, поэтому у каждой новой version он появляется сам.
+  tag:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: tag, cancel-in-progress: false }
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          tag="v$(jq -r .version package.json)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::notice::$tag уже есть. Чтобы авторы получили эти изменения, увеличьте version."
+          else
+            git tag "$tag" && git push origin "refs/tags/$tag"
+          fi
