@@ -8,7 +8,7 @@ import { LANGS } from '@unqualified-studio/critters-sdk/manifest';
 import { access, forget, platformUrl, remember, upload, whoami } from './account.ts';
 import { type Changes, PICTURES, PLAIN, TEXTS, edit } from './edit.ts';
 import { advice, explain, freePort, readGameJson } from './project.ts';
-import { rollback, status, submit, visible, withdraw } from './manage.ts';
+import { rollback, status, story, submit, visible, withdraw } from './manage.ts';
 import { Cancelled, answer, bold, busy, cyan, dim, fail, live, next, ok, pad, red, say, table, title, warn } from './ui.ts';
 import pkg from '../package.json';
 
@@ -26,6 +26,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['publish [папка]', 'отправить черновик, с --submit - сразу на проверку'],
     ['submit [игра]', 'отправить черновик на проверку'],
     ['withdraw [игра]', 'снять с проверки'],
+    ['story [игра]', 'добавить свежий выпуск в свою историю для друзей'],
   ]],
   ['Управлять', [
     ['status [игра]', 'ваши игры, версии и решения'],
@@ -191,6 +192,7 @@ const COMMANDS: Record<string, () => unknown> = {
   status: () => status(signed(), values[0]),
   submit: () => submit(signed(), flag('yes'), values[0]),
   withdraw: () => withdraw(signed(), values[0]),
+  story: () => story(signed(), values[0]),
   hide: () => visible(signed(), false, values[0], flag('yes')),
   show: () => visible(signed(), true, values[0], flag('yes')),
   rollback: () => rollback(signed(), values, flag('yes')),
@@ -241,7 +243,7 @@ const COMMANDS: Record<string, () => unknown> = {
 async function menu(): Promise<string> {
   const { select } = await import('@clack/prompts');
   const inGame = existsSync(join(dir, 'game.json')), known = !!access();
-  const names = [...(inGame ? ['dev', 'check', 'shot', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'rollback', 'hide', 'show'] : ['login']), 'help'];
+  const names = [...(inGame ? ['dev', 'check', 'shot', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'story', 'rollback', 'hide', 'show'] : ['login']), 'help'];
   const about = new Map(GROUPS.flatMap(([, rows]) => rows.map(([k, v]) => [k.split(' ')[0]!, v] as const)));
   say(title('critters', pkg.version));
   return answer(select({ showInstructions: false, message: 'Что сделать?', maxItems: 12, options: names.map((value) => ({ value, label: value, hint: about.get(value) ?? 'все команды' })) }));

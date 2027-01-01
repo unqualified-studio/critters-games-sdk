@@ -11,7 +11,7 @@ export type Game = {
 };
 export type Right = 'publish' | 'tell' | 'manage' | 'more';
 export type Author = { name: string; rights?: Right[]; games: Game[] };
-export type Action = { op: 'submit'; rev: string } | { op: 'rollback'; version: string } | { op: 'withdraw' | 'hide' | 'show' };
+export type Action = { op: 'submit'; rev: string } | { op: 'rollback'; version: string } | { op: 'withdraw' | 'hide' | 'show' | 'story' };
 
 const file = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'critters', 'access.json');
 
