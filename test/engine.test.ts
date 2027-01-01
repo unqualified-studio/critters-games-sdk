@@ -48,7 +48,7 @@ describe('ходы', () => {
     for (const [who, name, p] of [['p1', 'add', { by: 9 }], ['p1', 'add', null], ['p9', 'add', { by: 1 }], ['p1', 'toString', {}], ['p1', '__proto__', {}]] as const) m.action(who, name, p, 1010);
     expect(m.frame('p1').v).toEqual({ mine: 3, log: [] });
     expect(m.take().events).toHaveLength(1);
-    expect(m.take()).toEqual({ dirty: false, events: [], errors: [], result: null });
+    expect(m.take()).toEqual({ dirty: false, quick: [], events: [], errors: [], result: null });
   });
 
   it('ошибка в ходе откатывает его и не валит матч', () => {
@@ -415,7 +415,7 @@ describe('нечестный игрок', () => {
     m.take();
     m.action('p1', 'no', {}, 10);
     m.action('p1', 'odd', { aim: null }, 10);
-    expect(m.take()).toEqual({ dirty: false, events: [], errors: [], result: null });
+    expect(m.take()).toEqual({ dirty: false, quick: [], events: [], errors: [], result: null });
     m.action('p1', 'win', {}, 10);
     expect([m.over, m.take().result]).toEqual([false, null]);
     for (let i = 0; i < 5; i++) m.action('p1', 'odd', { aim: { x: 1 } }, 10);

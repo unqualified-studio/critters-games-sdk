@@ -67,7 +67,7 @@ function phone(p: ScreenPlayer, i: number, m: ToPage & { t: 'start' }) {
   const mood = () => { face.innerHTML = critter(p.color, unit.online ? 'happy' : 'sleep'); };
   const open = () => {
     const view = mountMatch(screen, {
-      src: `/game?${m.run}`, title: localize(m.manifest, lang).title, lang, mode: m.manifest.mode, hz: m.manifest.hz, me: p.id, players, fonts, access: m.manifest.access,
+      src: `/game?${m.run}`, title: localize(m.manifest, lang).title, lang, mode: m.manifest.mode, hz: m.manifest.hz, fast: m.manifest.fast, me: p.id, players, fonts, access: m.manifest.access,
       send: (x) => unit.online && later(() => send({ ...x, id: p.id })),
       onExit: () => send({ t: 'leave', id: p.id }),
       top: players.length === 1 ? () => top(p.id) : undefined,

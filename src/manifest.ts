@@ -30,6 +30,8 @@ export type Manifest = {
   /** Сколько минут может длиться матч. Дольше часа - только в одиночной игре. */
   minutes: number;
   hz: number;
+  /** Быстрая сеть: ходы и кадры на каждом шаге. Трафика вдвое больше. */
+  fast: boolean;
   color: string;
   metrics: Record<string, MetricInfo>;
   /** Что игра попросит у игрока: микрофон, камеру, датчики движения, геопозицию. */
@@ -102,6 +104,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   need(o.robot === undefined || typeof o.robot === 'boolean', 'robot - true или false');
   need(o.mode === 'turns' || o.mode === 'realtime', 'mode - turns или realtime');
   need(o.hz === undefined || (o.mode === 'realtime' && whole(o.hz, 10, 60)), 'hz - от 10 до 60, только для realtime');
+  need(o.fast === undefined || o.fast === false || (o.fast === true && o.mode === 'realtime'), 'fast - true или false, только для realtime');
   need(o.minutes === undefined || whole(o.minutes, 1, MATCH_MINUTES) || (whole(o.minutes, 1, LONG_MINUTES) && p.max === 1 && o.mode === 'turns'),
     `minutes - от 1 до ${MATCH_MINUTES}, а в одиночной игре с mode: turns до ${LONG_MINUTES}`);
   need(typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color), 'color - цвет вида #7c3cf0');
@@ -149,7 +152,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
     manifest: {
       id: o.id, version: o.version, sdk: o.sdk, title, genre, about, rules, changes, metrics, access, lang, i18n,
       players: { min: p.min, max: p.max, keep: p.keep ?? Math.min(2, p.min), options, teams: p.teams ?? 0 },
-      robot: o.robot ?? false, mode: o.mode, minutes: o.minutes ?? MATCH_MINUTES, hz: o.hz ?? 60, color: o.color.toLowerCase(),
+      robot: o.robot ?? false, mode: o.mode, minutes: o.minutes ?? MATCH_MINUTES, hz: o.hz ?? 60, fast: o.fast ?? false, color: o.color.toLowerCase(),
     },
   };
 }

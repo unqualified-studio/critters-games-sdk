@@ -30,6 +30,8 @@ export type MatchOptions = {
   title: string;
   mode: 'turns' | 'realtime';
   hz: number;
+  /** fast из game.json. */
+  fast?: boolean;
   me: string;
   players: ScreenPlayer[];
   fonts?: GameFont[];
@@ -144,7 +146,7 @@ export function mountMatch(root: HTMLElement, o: MatchOptions): MatchView {
     };
     // У окна без своего адреса нет origin, поэтому '*'. Порт достаётся только нашему iframe.
     iframe.contentWindow!.postMessage('critters:port', '*', [channel.port2]);
-    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true, lang });
+    post({ t: 'init', me: o.me, players, mode: o.mode, hz: o.hz, fonts: o.fonts ?? [], frame, online, access: o.access ?? [], insets: insets(), top: !!o.top, share: true, lang, fast: !!o.fast });
     if (delay !== null) post({ t: 'ping', ms: delay });
   }
   addEventListener('message', hello);

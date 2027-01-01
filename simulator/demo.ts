@@ -97,7 +97,7 @@ function play(copy?: string) {
     match = Match.start(game, manifest, robot, { players: players.map(({ avatar: _, online: __, ...p }) => p), online: [ME], seed: crypto.getRandomValues(new Uint32Array(1))[0]!, warmup: WARMUP_MS }, now());
   }
   view = mountMatch($('match'), {
-    src: 'about:blank', title: localize(manifest, lang).title, lang, mode: manifest.mode, hz: manifest.hz, me: ME, players, fonts, access: manifest.access,
+    src: 'about:blank', title: localize(manifest, lang).title, lang, mode: manifest.mode, hz: manifest.hz, fast: manifest.fast, me: ME, players, fonts, access: manifest.access,
     send(m) {
       if (!match) return;
       if (m.t === 'act') match.action(ME, m.a, m.p, now());
@@ -120,7 +120,7 @@ function flush() {
   const out = match.take();
   for (const e of out.errors) console.error(e);
   for (const { to, e } of out.events) if (!to || to.includes(ME)) view.event(e);
-  if (out.dirty) view.frame(match.frame(ME));
+  if (out.dirty || out.quick.length) view.frame(match.frame(ME));
   if (out.result) $('match').append(results({ ...out.result, metrics: {} }, ME, players, lang, [[TEXT[lang].again, () => play()], [TEXT[lang].about, home]]));
   const at = match.nextWake();
   if (at !== null) timer = window.setTimeout(() => { match?.tick(now()); flush(); }, Math.max(0, at - now()));

@@ -58,6 +58,8 @@ export const WARMUP_MS = 1_500;
 export type MatchOutput = {
   /** Экраны пора обновить. */
   dirty: boolean;
+  /** fast: остальным ещё рано, а этим игрокам кадр нужен на каждом шаге. */
+  quick: string[];
   events: { to: string[] | null; e: unknown }[];
   errors: string[];
   result: MatchResult | null;
@@ -107,6 +109,9 @@ export class Match {
   /** Кадр - раз в столько шагов. */
   private every: number;
   private dirty = true;
+  /** fast: кто шлёт ходы по одному. Кто шлёт парами, у того слабая связь, и кадры ему идут через шаг. */
+  private swift = new Set<string>();
+  private quick = false;
   private events: MatchOutput['events'] = [];
   private errors: string[] = [];
   private failures = new Map<string, number>();
@@ -200,6 +205,8 @@ export class Match {
     if (this.paused || !ok || !values.every((v) => passes(ok, v) && JSON.stringify(v).length <= INPUT_CHARS)) return;
     const queue = this.queues.get(player) ?? [];
     this.queues.set(player, queue);
+    if (values.length === 1) this.swift.add(player);
+    else this.swift.delete(player);
     for (const [i, value] of values.entries()) {
       const n = (seq as number) + i;
       // Шаг уже сыгран без этого хода: доигрывать его поздно.
@@ -218,6 +225,7 @@ export class Match {
       this.received.delete(player);
       this.acks.delete(player);
       this.pace.delete(player);
+      this.swift.delete(player);
     }
     if (on === this.online.has(player)) return;
     const stood = this.paused;
@@ -289,7 +297,7 @@ export class Match {
       hold: Math.round(this.hold),
       out: this.s.players.filter((p) => !this.s.present.includes(p.id)).map((p) => p.id),
     };
-    if (this.info.mode === 'realtime') Object.assign(base, { ack: this.acks.get(player) ?? 0, inputs: this.s.inputs });
+    if (this.info.mode === 'realtime') Object.assign(base, { ack: this.acks.get(player) ?? 0, inputs: this.s.inputs, ...(this.info.fast && { next: this.upcoming() }) });
     return base;
   }
 
@@ -302,12 +310,17 @@ export class Match {
 
   /** Забирает всё, что накопилось с прошлого раза. */
   take(): MatchOutput {
-    const out: MatchOutput = { dirty: this.dirty, events: this.events, errors: this.errors, result: this.delivered ? null : this.result };
-    this.dirty = false;
+    const out: MatchOutput = { dirty: this.dirty, quick: this.quick && !this.dirty ? [...this.swift].filter((id) => this.s.present.includes(id)) : [], events: this.events, errors: this.errors, result: this.delivered ? null : this.result };
+    this.dirty = this.quick = false;
     this.events = [];
     this.errors = [];
     this.delivered ||= this.over;
     return out;
+  }
+
+  /** Ходы, которые уже пришли, а шаг их ещё не наступил. Экран соперника узнает о них раньше. */
+  private upcoming(): Record<string, unknown[]> {
+    return Object.fromEntries(this.people.map((id) => [id, (this.queues.get(id) ?? []).map((x) => x.value)]));
   }
 
   private get paused() {
@@ -429,6 +442,7 @@ export class Match {
         this.def.timeout?.(this.ctx, this.s.state);
       }
       if (++this.steps % this.every === 0) this.dirty = true;
+      else if (this.info.fast) this.quick = true;
     }
   }
 
