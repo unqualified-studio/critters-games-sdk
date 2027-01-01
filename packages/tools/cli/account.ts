@@ -13,6 +13,18 @@ export type Right = 'publish' | 'tell' | 'manage' | 'more';
 export type Author = { name: string; rights?: Right[]; games: Game[] };
 export type Action = { op: 'submit'; rev: string } | { op: 'rollback'; version: string } | { op: 'withdraw' | 'hide' | 'show' | 'story' };
 
+export type Fault = { version: string; text: string; fatal: boolean; n: number; at: number };
+export type GameStats = {
+  id: string; title: string; players: number; starts: number; finished: number; quits: number; solo: number; rematches: number; avgMs: number | null; ping: number | null;
+  custom: { title: string; type: 'sum' | 'avg' | 'share'; unit: string; value: number | null }[];
+  daily: { day: string; players: number; starts: number; finished: number }[];
+  before: { players: number; starts: number; finished: number };
+  stars: number | null; votes: number[];
+  comments: { n: number; last: { user: { name: string }; text: string; at: number }[] };
+  faults: Fault[];
+};
+export type Stats = { days: number; games: GameStats[] };
+
 const file = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'critters', 'access.json');
 
 export function platformUrl(raw = process.env.CRITTERS_URL || PLATFORM): string {
@@ -63,6 +75,7 @@ async function ask(a: Access, path: string, init: RequestInit = {}): Promise<unk
 }
 
 export const whoami = (a: Access) => ask(a, '/api/author') as Promise<Author>;
+export const statistics = (a: Access, days: number) => ask(a, `/api/author/stats?days=${days}`) as Promise<Stats>;
 export const upload = (a: Access, zip: Uint8Array) =>
   ask(a, '/api/games', { method: 'POST', body: new Blob([zip as Uint8Array<ArrayBuffer>]), headers: { 'content-type': 'application/zip' } }) as Promise<{ game: { id: string; rev: string } }>;
 export const manage = async (a: Access, game: string, action: Action) => (await ask(a, `/api/author/games/${game}`, { method: 'POST', body: JSON.stringify(action), headers: { 'content-type': 'application/json' } }) as { game: Game | null }).game;

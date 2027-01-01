@@ -45,8 +45,8 @@ describe('MCP для разработки', () => {
 
   it('называет инструменты и честно помечает те, что только читают', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['build_demo', 'check_game', 'create_game', 'list_games', 'my_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'take_screenshots', 'upload_draft']);
-    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['check_game', 'list_games', 'my_games', 'read_guide']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['build_demo', 'check_game', 'create_game', 'game_stats', 'list_games', 'my_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'take_screenshots', 'upload_draft']);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['check_game', 'game_stats', 'list_games', 'my_games', 'read_guide']);
     const guide = (await call('read_guide')).text;
     for (const part of ['### game.json', '#### Робот', '### Как выпустить игру', 'critters submit', '## Обновить SDK']) expect(guide).toContain(part);
   });

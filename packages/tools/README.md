@@ -25,6 +25,7 @@ bun add -g @unqualified-studio/critters-tools
 | `critters publish` | Проверяет, собирает и отправляет черновик |
 | `critters submit` | Отправляет черновик на проверку |
 | `critters withdraw` | Снимает с проверки |
+| `critters stats` | Игроки, матчи, оценки, комментарии и ошибки в правилах. Срок: `--days 1`, `7` или `30` |
 | `critters story` | Добавляет свежий выпуск в вашу историю, друзья видят её 24 часа |
 | `critters status` | Ваши игры: версии, решения, оценка, игроки |
 | `critters rollback` | Возвращает одобренную версию |

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Access, type Game, type Right, manage, whoami } from './account.ts';
-import { agree, answer, bold, busy, cyan, day, dim, green, live, next, ok, plural, red, say, title, warn, wrap, yellow } from './ui.ts';
+import { type Access, type Game, type GameStats, type Right, manage, statistics, whoami } from './account.ts';
+import { agree, answer, bold, busy, cyan, day, dim, green, live, next, ok, pad, plural, red, say, table, title, warn, wrap, yellow } from './ui.ts';
 
 const ID = /^[a-z][a-z0-9-]{1,29}$/;
 
@@ -13,6 +13,46 @@ function here(): string | null {
   } catch {
     return null;
   }
+}
+
+const PERIODS = ['1', '7', '30'];
+const number = (n: number) => n.toLocaleString('ru', { maximumFractionDigits: n < 100 ? 1 : 0 });
+const clean = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+const change = (now: number, was: number) => (now === was ? dim('=') : now > was ? green(`▲ ${number(now - was)}`) : red(`▼ ${number(was - now)}`));
+const bars = (values: number[]) => {
+  const top = Math.max(1, ...values);
+  return values.map((v) => '▁▂▃▄▅▆▇█'[v ? Math.max(1, Math.round((v / top) * 7)) : 0]).join('');
+};
+const lasting = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} с` : `${Math.floor(ms / 60_000)} мин ${Math.round((ms % 60_000) / 1000)} с`);
+
+function figures(g: GameStats, full: boolean): string {
+  const voted = g.votes.reduce((a, b) => a + b, 0);
+  const rows: [string, number, number][] = [['Игроки', g.players, g.before.players], ['Матчи', g.starts, g.before.starts], ['Доиграли', g.finished, g.before.finished]];
+  const broken = g.faults.reduce((n, f) => n + f.n, 0);
+  const lines = [title(g.title, g.id), ...rows.map(([name, now, was]) => `  ${pad(name, 10)}${bold(pad(number(now), 8))}${change(now, was)}`)];
+  if (g.daily.length > 1) lines.push(`  ${pad('По дням', 10)}${cyan(bars(g.daily.map((d) => d.players)))}  ${dim(`игроки, больше всего ${number(Math.max(...g.daily.map((d) => d.players)))}`)}`);
+  if (g.stars !== null) lines.push(`  ${pad('Оценка', 10)}★ ${g.stars.toFixed(1).replace('.', ',')} ${dim(`(${voted})`)}`);
+  if (!full) return [...lines, broken > 0 && `  ${red(`Ошибки в правилах: ${number(broken)}`)}  ${dim(`critters stats ${g.id}`)}`].filter(Boolean).join('\n');
+  const facts: [string, string][] = [
+    ['Матч в среднем', g.avgMs === null ? 'нет данных' : lasting(g.avgMs)], ['Вышли досрочно', number(g.quits)], ['В одиночку', number(g.solo)], ['Реванши', number(g.rematches)],
+    ['Задержка сети', g.ping === null ? 'нет данных' : `${Math.round(g.ping)} мс`],
+    ...g.custom.map((m): [string, string] => [m.title, m.value === null ? 'нет данных' : m.type === 'share' ? `${Math.round(m.value)}%` : `${number(m.value)}${m.unit && ` ${m.unit}`}`]),
+  ];
+  lines.push('', table(facts));
+  lines.push('', bold('Ошибки в правилах'), ...(g.faults.length ? g.faults.map((f) =>
+    `  ${f.fatal ? red('матч прервался') : yellow('матч продолжился')}  ${f.version}  ${plural(f.n, 'раз', 'раза', 'раз')}, ${day(f.at)}\n    ${wrap(clean(f.text) || 'Остальные ошибки', 4)}`) : [dim('  За этот срок ошибок не было.')]));
+  if (g.comments.last.length) lines.push('', `${bold('Последние комментарии')}  ${dim(`новых за этот срок: ${g.comments.n}`)}`, ...g.comments.last.map((c) => `  ${bold(clean(c.user.name))} ${dim(day(c.at))}\n    ${wrap(clean(c.text), 4)}`));
+  return lines.join('\n');
+}
+
+export async function stats(to: Access, name?: string, days = '7') {
+  if (!PERIODS.includes(days)) throw new Error('Срок - 1, 7 или 30 дней, например --days 30');
+  const got = await busy('Считаю', () => statistics(to, Number(days)));
+  if (!got.games.length) throw new Error('Игр на платформе пока нет. Загрузите первую: critters publish');
+  const id = name ?? here();
+  const one = id ? got.games.find((g) => g.id === id) : got.games.length === 1 ? got.games[0] : undefined;
+  if (name && !one) throw new Error(`Игры «${clean(name)}» на платформе нет. Ваши игры: ${got.games.map((g) => g.id).join(', ')}`);
+  say(dim(days === '1' ? 'Сегодня, стрелки сравнивают со вчера' : `За ${plural(Number(days), 'день', 'дня', 'дней')}, стрелки сравнивают с такими же днями до этого`), '', one ? figures(one, true) : got.games.map((g) => figures(g, false)).join('\n\n'));
 }
 
 type Mine = Game & { rights: Right[] };
