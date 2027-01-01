@@ -7,6 +7,7 @@ import { type CheckResult, type GameModule, checkGame } from '@unqualified-studi
 import { LANGS } from '@unqualified-studio/critters-sdk/manifest';
 import { access, forget, platformUrl, remember, upload, whoami } from './account.ts';
 import { type Changes, PICTURES, PLAIN, TEXTS, edit } from './edit.ts';
+import { advice, explain, freePort, readGameJson } from './project.ts';
 import { rollback, status, submit, visible, withdraw } from './manage.ts';
 import { Cancelled, answer, bold, busy, cyan, dim, fail, live, next, ok, pad, red, say, table, title, warn } from './ui.ts';
 import pkg from '../package.json';
@@ -14,9 +15,10 @@ import pkg from '../package.json';
 const GROUPS: [string, [string, string][]][] = [
   ['Создать и проверить', [
     ['new <имя>', 'новая игра из шаблона, с --realtime - с физикой'],
-    ['dev [папка]', 'симулятор: телефоны, робот, задержка, обрывы'],
+    ['dev [папка]', 'симулятор: телефоны, робот, задержка, обрывы, порт - --port'],
     ['check [папка]', 'проверить, как это сделает платформа'],
     ['edit [папка]', 'название, описание, цвет, переводы и картинки'],
+    ['shot [папка]', 'снять экран игры: ширина 320 и 390, три языка'],
     ['demo [папка]', 'страница для игры с роботом без сервера'],
     ['pack [папка]', 'архив игры'],
   ]],
@@ -34,7 +36,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Доступ', [
     ['login', 'запомнить ключ автора из студии'],
     ['logout', 'забыть ключ'],
-    ['mcp [папка с играми]', 'MCP-сервер для Claude'],
+    ['mcp [папка]', 'инструменты для Claude: claude mcp add critters -- critters mcp .'],
   ]],
 ];
 
@@ -46,6 +48,12 @@ const OPTIONS: [string, string][] = [
   ['--cover файл', 'Обложка, так же --poster, --icon, --shot-1 ... --shot-6'],
 ];
 
+function helpFor(command: string) {
+  const row = GROUPS.flatMap(([, rows]) => rows).find(([k]) => k.split(' ')[0] === command);
+  if (!row) return help();
+  say(title(`critters ${row[0]}`), `  ${row[1]}`, command === 'edit' && `\n${table(OPTIONS.map(([k, v]) => [pad(k, 26), v]))}`, '', dim('Все команды: critters help'));
+}
+
 const help = () => say(
   title('critters', pkg.version), '',
   ...GROUPS.flatMap(([name, rows]) => [bold(name), table(rows.map(([k, v]) => [pad(k, 26), v])), '']),
@@ -55,6 +63,10 @@ const help = () => say(
 );
 
 function parse() {
+  if (['--version', '-v'].includes(process.argv[2] ?? '') && process.argv.length === 3) {
+    say(pkg.version);
+    process.exit(0);
+  }
   const text = { type: 'string' } as const, on = { type: 'boolean' } as const;
   try {
     return parseArgs({
@@ -78,20 +90,22 @@ function die(message: string): never {
 const { values: flags, positionals: [asked, ...values] } = parse();
 const given = flags as Record<string, string | boolean | undefined>;
 const flag = (name: string) => given[name] === true;
+const MAX_WORDS: Record<string, number> = { login: 0, logout: 0, help: 0, rollback: 2 };
 const dir = resolve(values[0] ?? '.');
 
 const SDK = '@unqualified-studio/critters-sdk';
 const REGISTRY = 'https://npm.unqualified.uz/';
 
 const NAME = /^[a-z][a-z0-9-]{1,29}$/;
+const NAME_RULE = 'От 2 до 30 знаков: строчные латинские буквы, цифры и дефисы, первой идёт буква';
 
 async function create(name: string | undefined, realtime: boolean) {
   if (!name && live) {
     const { select, text } = await import('@clack/prompts');
-    name = await answer(text({ message: 'Имя игры', placeholder: 'find-pair', validate: (v) => (NAME.test(v ?? '') ? undefined : 'Латинские буквы, цифры и дефисы') }));
+    name = await answer(text({ message: 'Имя игры', placeholder: 'find-pair', validate: (v) => (NAME.test(v ?? '') ? undefined : NAME_RULE) }));
     realtime ||= await answer(select({ showInstructions: false, message: 'Как играют?', options: [{ value: false, label: 'По ходам' }, { value: true, label: 'В реальном времени', hint: 'с физикой' }] }));
   }
-  if (!name || !NAME.test(name)) die('Имя игры: латинские буквы, цифры и дефисы, например critters new find-pair');
+  if (!name || !NAME.test(name)) die(`${name ? `Имя «${name}» не подойдёт` : 'Укажите имя игры'}. ${NAME_RULE}, например: critters new find-pair`);
   const target = resolve(name);
   if (existsSync(target) && readdirSync(target).length) die(`Папка ${name} уже есть, и в ней что-то лежит.`);
   mkdirSync(target, { recursive: true });
@@ -115,7 +129,8 @@ async function create(name: string | undefined, realtime: boolean) {
     const code = await Bun.spawn([process.execPath, 'install'], { cwd: target, stdio: ['ignore', 'inherit', 'inherit'] }).exited;
     if (code) die(`\nЗависимости не поставились. Проверьте интернет и повторите bun install в папке ${name}.`);
   }
-  say('', next(`cd ${name}`, 'перейти в папку игры'), flag('no-install') && next('bun install', 'поставить зависимости'), next('bun run dev', 'открыть симулятор'), next('critters edit', 'название, описание и картинки'));
+  say('', next(`cd ${name}`, 'перейти в папку игры'), flag('no-install') && next('bun install', 'поставить зависимости'), next('bun run dev', 'открыть симулятор'), next('critters edit', 'название, описание и картинки'),
+    '', dim('  Делаете с Claude Code? Откройте его в папке игры: правила и скиллы для него уже там.'));
 }
 
 async function login() {
@@ -131,23 +146,27 @@ async function login() {
   say(ok(`Вы вошли: ${bold(name)}`), dim(`  Ключ лежит в ${remember({ url, token: key })}`), '', next('critters status', 'ваши игры'));
 }
 
-const signed = () => access() ?? die('Сначала войдите: critters login. Ключ выдаёт студия в профиле Critters.');
+const signed = () => access() ?? die(`Сначала войдите: critters login\nКлюч выдаёт студия: откройте ${platformUrl()}, затем Профиль → Стать разработчиком и дождитесь одобрения.`);
 
 export async function load(built: Built): Promise<GameModule> {
   const url = URL.createObjectURL(new Blob([built.server], { type: 'text/javascript' }));
   return import(url);
 }
 
-function report(results: CheckResult[]): boolean {
+function report(results: CheckResult[], server: string): boolean {
   for (const r of results) {
-    say((r.ok ? ok : r.warning ? warn : (s: string) => `${red('✗')} ${s}`)(r.title), r.detail && dim(`  ${r.detail.replaceAll('\n', '\n  ')}`));
+    say((r.ok ? ok : r.warning ? warn : (s: string) => `${red('✗')} ${s}`)(r.title), r.detail && dim(`  ${explain(r.detail, server).replaceAll('\n', '\n  ')}`));
   }
   return results.every((r) => r.ok || r.warning);
 }
 
 async function verified(): Promise<Built> {
+  readGameJson(dir);
   const built = await busy('Собираю игру', () => buildGame(dir));
-  if (!report(checkGame(await load(built), built.manifest))) die('Игра не прошла проверки.');
+  const module = await load(built).catch((err: Error) => die(`Правила не запускаются:\n${explain(String(err.stack ?? err), built.server)}`));
+  if (!report(checkGame(module, built.manifest), built.server)) die('Игра не прошла проверки.');
+  const notes = await advice(dir, built);
+  if (notes.length) say('', bold('Перед выпуском'), ...notes.map(warn));
   return built;
 }
 
@@ -166,7 +185,7 @@ const COMMANDS: Record<string, () => unknown> = {
   new: () => create(values[0], flag('realtime')),
   login,
   logout: () => {
-    forget();
+    if (!forget()) return say('Ключа на этом компьютере нет.');
     say(ok('Ключ удалён с этого компьютера. Отключить его совсем можно в студии.'));
   },
   status: () => status(signed(), values[0]),
@@ -177,12 +196,25 @@ const COMMANDS: Record<string, () => unknown> = {
   rollback: () => rollback(signed(), values, flag('yes')),
   edit: () => edit(dir, Object.fromEntries([...Object.keys(TEXTS), ...Object.keys(PLAIN), ...PICTURES].filter((k) => typeof given[k] === 'string').map((k) => [k, given[k]])) as Changes, given.lang as string | undefined),
   dev: async () => {
+    readGameJson(dir);
+    const asked = given.port === undefined ? null : Number(given.port);
+    if (asked !== null && !(Number.isInteger(asked) && asked > 0 && asked < 65536)) die('Порт - число от 1 до 65535, например --port 4401');
+    const port = await freePort(asked ?? 4400);
+    if (asked !== null && port !== asked) die(`Порт ${asked} занят. Свободен ${port}: critters dev --port ${port}`);
     const { simulate } = await import('../simulator/server.ts');
-    await simulate(dir, Number(given.port) || 4400);
+    await simulate(dir, port);
   },
   check: async () => {
     await verified();
-    say('', ok('Всё в порядке.'));
+    say('', ok('Проверки пройдены.'), dim('  Экран они не открывают. Посмотрите на него сами: critters dev или critters shot'));
+  },
+  shot: async () => {
+    readGameJson(dir);
+    const { takeShots } = await import('../simulator/shots.ts');
+    const out = join(dir, 'dist', 'shots');
+    const { files, errors } = await busy('Снимаю экран', () => takeShots(dir, out));
+    say(ok(`Снимки: ${out}`), ...files.map((f) => dim(`  ${f.slice(out.length + 1)}`)));
+    if (errors.length) die(`Во время матча были ошибки:\n${errors.join('\n')}`);
   },
   pack: async () => {
     const { manifest, zip } = await verified();
@@ -198,6 +230,8 @@ const COMMANDS: Record<string, () => unknown> = {
   },
   publish,
   mcp: async () => {
+    if (!existsSync(dir)) die(`Папки ${dir} нет.`);
+    if (process.stdin.isTTY) console.error('Эту команду запускает Claude. Подключите её: claude mcp add critters -- critters mcp .');
     const { serveMcp } = await import('./mcp.ts');
     serveMcp(dir);
   },
@@ -207,15 +241,21 @@ const COMMANDS: Record<string, () => unknown> = {
 async function menu(): Promise<string> {
   const { select } = await import('@clack/prompts');
   const inGame = existsSync(join(dir, 'game.json')), known = !!access();
-  const names = [...(inGame ? ['dev', 'check', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'rollback', 'hide', 'show'] : ['login']), 'help'];
+  const names = [...(inGame ? ['dev', 'check', 'shot', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'rollback', 'hide', 'show'] : ['login']), 'help'];
   const about = new Map(GROUPS.flatMap(([, rows]) => rows.map(([k, v]) => [k.split(' ')[0]!, v] as const)));
   say(title('critters', pkg.version));
   return answer(select({ showInstructions: false, message: 'Что сделать?', maxItems: 12, options: names.map((value) => ({ value, label: value, hint: about.get(value) ?? 'все команды' })) }));
 }
 
 try {
+  if (flag('help') && asked) {
+    helpFor(asked);
+    process.exit(0);
+  }
   const command = flag('help') ? 'help' : asked ?? (live ? await menu() : 'help');
   if (!Object.hasOwn(COMMANDS, command)) die(`Нет команды ${cyan(command)}. Список: critters help`);
+  const extra = values[MAX_WORDS[command] ?? 1];
+  if (extra !== undefined && command !== 'help') die(`Лишнее слово: ${extra}. Как пользоваться: critters ${command} --help`);
   await COMMANDS[command]!();
 } catch (err) {
   if (err instanceof Cancelled) {

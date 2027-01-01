@@ -35,5 +35,6 @@ bun add -g @unqualified-studio/critters-tools
 export PATH="$BUN_INSTALL/bin:$PATH"
 for kind in turns realtime; do
   critters new "try-$kind" --no-install $([ "$kind" = realtime ] && echo --realtime)
+  for f in AGENTS.md .mcp.json .claude/skills/make-game/SKILL.md .github/workflows/game.yml; do [ -f "try-$kind/$f" ]; done
   (cd "try-$kind" && printf '@unqualified-studio:registry=%s\n' "$registry" > .npmrc && bun install && bun run typecheck && bun run check && bun run demo && critters pack)
 done

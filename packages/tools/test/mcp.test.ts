@@ -45,16 +45,17 @@ describe('MCP для разработки', () => {
 
   it('называет инструменты и честно помечает те, что только читают', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['build_demo', 'check_game', 'create_game', 'list_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'upload_draft']);
-    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['check_game', 'list_games', 'read_guide']);
-    expect((await call('read_guide')).text).toContain('game.json');
+    expect(tools.map((t) => t.name).sort()).toEqual(['build_demo', 'check_game', 'create_game', 'list_games', 'my_games', 'pack_game', 'read_guide', 'start_simulator', 'stop_simulator', 'take_screenshots', 'upload_draft']);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(['check_game', 'list_games', 'my_games', 'read_guide']);
+    const guide = (await call('read_guide')).text;
+    for (const part of ['### game.json', '#### Робот', '### Как выпустить игру', 'critters submit', '## Обновить SDK']) expect(guide).toContain(part);
   });
 
   it('проверяет и собирает игру, ошибку показывает текстом', async () => {
     expect((await call('list_games')).text).toContain('tic-tac-toe');
     const [good, bad] = await Promise.all([call('check_game', { game: 'tic' }), call('check_game', { game: 'loop' })]);
     expect(good).toMatchObject({ bad: false });
-    expect(good.text).toContain('Всё в порядке');
+    expect(good.text).toContain('Проверки пройдены');
     expect(bad.bad).toBe(true);
     expect(bad.text).toContain('сломано');
     expect((await call('pack_game', { game: 'tic' })).text).toContain('tic-tac-toe-1.0.0.zip');

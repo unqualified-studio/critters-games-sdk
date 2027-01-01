@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { LANGS, LANG_NAMES, type Lang, type Manifest, missingTexts, parseManifest } from '@unqualified-studio/critters-sdk/manifest';
 import { applyEdits, modify } from 'jsonc-parser';
+import { readGameJson } from './project.ts';
 import { answer, bold, cyan, dim, green, live, next, ok, red, say, title, warn, wrap } from './ui.ts';
 
 export const TEXTS = { title: 'Название', genre: 'Жанр', about: 'Кратко', rules: 'Правила', changes: 'Что нового' } as const;
@@ -15,9 +16,7 @@ type Text = keyof typeof TEXTS;
 export type Changes = Partial<Record<string, string>>;
 
 function read(dir: string): string {
-  const file = join(dir, 'game.json');
-  if (!existsSync(file)) throw new Error(`В папке ${dir} нет game.json. Перейдите в папку игры или укажите её: critters edit папка`);
-  return readFileSync(file, 'utf8');
+  return readGameJson(dir);
 }
 
 function parsed(source: string): Manifest {
@@ -78,7 +77,7 @@ export async function edit(dir: string, changes: Changes, lang: string | undefin
   const fresh = parsed(source);
   writeFileSync(join(dir, 'game.json'), source);
   for (const [name, file] of files) place(dir, name, file);
-  say(look(dir, fresh, to), '', ok('Сохранено.'), next('critters publish', 'отправить новую версию'));
+  say(look(dir, fresh, to), '', ok('Сохранено.'), Bun.semver.order(fresh.version, m.version) < 0 && warn(`Версия стала меньше: была ${m.version}.`), next('critters publish', 'отправить новую версию'));
 }
 
 async function ask(dir: string, first: string, start: Lang) {

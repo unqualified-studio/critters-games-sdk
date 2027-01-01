@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { type GamePackage, type Image, packGame, shotNames } from './archive.ts';
 import { parseManifest } from './manifest.ts';
 
@@ -34,11 +34,11 @@ export async function buildGame(dir: string, { minify = true } = {}): Promise<Bu
     await Bun.write(entry, `export { default as game } from ${JSON.stringify(rulesFile)};\n`
       + (robotFile ? `export { default as robot } from ${JSON.stringify(robotFile)};\n` : 'export const robot = null;\n'));
     const [server, client] = await Promise.all([
-      bundle({ entrypoints: [entry], target: 'browser', format: 'esm', minify: false }, 'Правила'),
+      bundle({ entrypoints: [entry], target: 'browser', format: 'esm', minify: false }, 'Правила', dir),
       bundle({
         entrypoints: [screen], target: 'browser', format: 'esm', minify, define: { 'process.env.NODE_ENV': '"production"' },
         loader: { '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl', '.mp3': 'dataurl', '.ogg': 'dataurl', '.woff2': 'dataurl' },
-      }, 'Экран'),
+      }, 'Экран', dir),
     ]);
     const pictures = existsSync(at('assets')) ? readdirSync(at('assets')) : [];
     const game = {
@@ -55,9 +55,12 @@ export async function buildGame(dir: string, { minify = true } = {}): Promise<Bu
   }
 }
 
-async function bundle(config: Bun.BuildConfig, what: string): Promise<{ js: string; css: string }> {
+async function bundle(config: Bun.BuildConfig, what: 'Правила' | 'Экран', dir: string): Promise<{ js: string; css: string }> {
   const out = await Bun.build({ ...config, throw: false });
-  if (!out.success) throw new Error(`${what} не собираются:\n${out.logs.map(String).join('\n')}`);
+  if (!out.success) {
+    const where = (p: (typeof out.logs)[number]['position']) => (p?.file ? `${relative(dir, p.file)}:${p.line}:${p.column}: ` : '');
+    throw new Error(`${what} не ${what === 'Экран' ? 'собирается' : 'собираются'}:\n${out.logs.map((l) => where(l.position) + l.message).join('\n')}`);
+  }
   const of = async (ext: string) => (await Promise.all(out.outputs.filter((o) => o.path.endsWith(ext)).map((o) => o.text()))).join('\n');
   const js = await of('.js');
   if (what === 'Правила') {

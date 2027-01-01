@@ -18,8 +18,9 @@ bun add -g @unqualified-studio/critters-tools
 |---|---|
 | `critters login` | Запоминает ключ автора из студии |
 | `critters new <имя>` | Создаёт игру и ставит зависимости, с `--realtime` - с физикой |
-| `critters dev` | Симулятор платформы |
+| `critters dev` | Симулятор платформы, порт - `--port 4401` |
 | `critters check` | Проверяет игру, как это сделает платформа |
+| `critters shot` | Снимает экран посреди матча: ширина 320 и 390, три языка |
 | `critters edit` | Меняет название, описание, цвет, переводы и картинки |
 | `critters publish` | Проверяет, собирает и отправляет черновик |
 | `critters submit` | Отправляет черновик на проверку |
@@ -29,10 +30,10 @@ bun add -g @unqualified-studio/critters-tools
 | `critters hide`, `critters show` | Скрывает игру из каталога и возвращает |
 | `critters pack` | Архив игры |
 | `critters demo` | Страница, где можно сыграть с роботом без сервера |
-| `critters mcp` | MCP-сервер для Claude |
+| `critters mcp` | MCP-сервер для Claude. В новой игре уже подключён, в папке с играми: `claude mcp add critters -- critters mcp .` |
 | `critters logout` | Забывает ключ на этом компьютере |
 
-Без команды `critters` откроет меню, `critters help` покажет все параметры. В папке игры её `id` указывать не нужно.
+Без команды `critters` откроет меню, `critters help` покажет все параметры, `critters edit --help` - параметры одной команды. В папке игры её `id` указывать не нужно.
 
 `critters edit` без параметров спрашивает, что изменить. Для скриптов есть параметры:
 

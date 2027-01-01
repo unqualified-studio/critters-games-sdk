@@ -6,6 +6,7 @@
   "genre": "Аркада",
   "about": "Кто быстрее соберёт 5 звёзд",
   "rules": "Ведите пальцем, фишка побежит за ним. Первым соберите 5 звёзд. На всё 2 минуты.",
+  "changes": "Первая версия",
   "players": { "min": 2, "max": 4, "options": [2, 3, 4] },
   "robot": true,
   "mode": "realtime",
@@ -20,6 +21,7 @@
       "genre": "Arcade",
       "about": "Be the first to collect 5 stars",
       "rules": "Drag your finger and your piece will follow. Collect 5 stars before anyone else. You have 2 minutes.",
+      "changes": "First version",
       "metrics": { "stars": "Stars caught" }
     },
     "uz": {
@@ -27,6 +29,7 @@
       "genre": "Arkada",
       "about": "Kim 5 ta yulduzni tezroq yigʻadi",
       "rules": "Barmogʻingizni suring, dona uning ortidan yuguradi. Birinchi boʻlib 5 ta yulduz yigʻing. Vaqt 2 daqiqa.",
+      "changes": "Birinchi versiya",
       "metrics": { "stars": "Tutilgan yulduzlar" }
     }
   }

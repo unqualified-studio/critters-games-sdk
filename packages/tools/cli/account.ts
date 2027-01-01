@@ -47,7 +47,11 @@ export function remember(a: Access): string {
   return file();
 }
 
-export const forget = () => rmSync(file(), { force: true });
+export function forget(): boolean {
+  const known = existsSync(file());
+  rmSync(file(), { force: true });
+  return known;
+}
 
 async function ask(a: Access, path: string, init: RequestInit = {}): Promise<unknown> {
   const res = await fetch(`${a.url}${path}`, {

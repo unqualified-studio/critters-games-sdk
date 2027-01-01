@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { access } from './account.ts';
+import { freePort } from './project.ts';
 import pkg from '../package.json';
 
 const CLI = join(import.meta.dir, 'index.ts');
@@ -13,6 +13,8 @@ const TEXT_MAX = 20_000;
 const SHARE = 'Чтобы дать автору ссылку, выложите все файлы этой папки одним артефактом: index.html главный, пути остальных сохраните, например fonts/latin.woff2. '
   + 'После правок соберите заново и обновите тот же артефакт, чтобы ссылка не менялась. Если выкладывать артефакты нечем, подойдёт любой хостинг файлов. '
   + 'С диска двойным щелчком страница не откроется: ей нужен адрес http.';
+
+const NO_KEY = 'Нет ключа автора. Пусть автор сам выполнит в терминале critters login: ключ выдаёт студия в профиле Critters. В чат ключ не просите.';
 
 type Answer = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const say = (text: string, isError = false): Answer => ({ content: [{ type: 'text', text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}\n… обрезано` : text }], ...(isError && { isError }) });
@@ -82,20 +84,21 @@ export function serveMcp(folder: string) {
     const url = `http://localhost:${port}`;
     simulators.set(dir, { proc, url });
     void proc.exited.then(() => simulators.delete(dir));
-    return say(`Симулятор: ${url}\nОткройте в браузере. После правок в коде он обновится сам.\n${text.replace(/^Симулятор: .*$/m, '').trim()}`.trim());
+    return say(`Симулятор: ${url}\nОткройте в браузере. После правок в коде он обновится сам. Вид задают параметры: ${url}/?size=320&lang=en&players=solo (size 320, 360 или 390, lang en, ru или uz, players - число игроков или solo с роботом).\n${text.replace(/^Симулятор: .*$/m, '').trim()}`.trim());
   }
 
   const game = z.string().min(1).max(200).describe('Папка игры относительно рабочей папки, например find-pair. Если игра лежит в самой рабочей папке, точка');
   const make = () => {
     const mcp = new McpServer({ name: 'critters-games', version: pkg.version }, {
-      instructions: 'Разработка игр для Critters. Порядок: read_guide, create_game, правка файлов, check_game, start_simulator или build_demo, upload_draft. '
+      instructions: 'Разработка игр для Critters. Порядок: read_guide, create_game, правка файлов, check_game, take_screenshots или start_simulator, upload_draft. '
+        + 'Проверки экран не открывают, поэтому посмотрите на снимки сами. '
         + 'Если автор не может открыть симулятор на этом компьютере, соберите build_demo и дайте ему ссылку на страницу. '
-        + 'upload_draft загружает черновик, его видят автор и администраторы. На проверку черновик отправляет сам автор командой critters submit, когда сыграет в него.',
+        + 'upload_draft загружает черновик, его видят автор и администраторы: вызывайте, только когда автор попросил. Решение по проверке покажет my_games. На проверку черновик отправляет сам автор командой critters submit, когда сыграет в него.',
     });
     const read = { readOnlyHint: true, openWorldHint: false };
     const local = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
     mcp.registerTool('read_guide', { title: 'Руководство по SDK', description: 'Как устроена игра: файлы, правила, экран, робот, обложка, game.json. Прочитайте перед тем, как писать игру.', annotations: read },
-      async () => say(await Bun.file(Bun.fileURLToPath(import.meta.resolve('@unqualified-studio/critters-sdk/README.md'))).text()));
+      async () => ({ content: [{ type: 'text', text: (await Bun.file(Bun.fileURLToPath(import.meta.resolve('@unqualified-studio/critters-sdk/README.md'))).text()).split('\n## Что изменилось')[0]! }] }));
     mcp.registerTool('list_games', { title: 'Игры в папке', description: 'Игры в рабочей папке: название, версия, режим и адрес симулятора, если он открыт.', annotations: read }, guarded(list));
     mcp.registerTool('create_game', {
       title: 'Создать игру', description: 'Создаёт папку с работающей заготовкой и ставит зависимости. Существующую папку не трогает.', annotations: { ...local, openWorldHint: true },
@@ -111,11 +114,23 @@ export function serveMcp(folder: string) {
     }));
     mcp.registerTool('check_game', { title: 'Проверить игру', description: 'Собирает игру и проверяет так же, как платформа: выход игроков, обрывы, неверные ходы, сохранение, робот.', annotations: read, inputSchema: z.object({ game }) },
       guarded(async (a) => { const r = await cli('check', find(a.game)); return say(r.text, !r.ok); }));
-    mcp.registerTool('pack_game', { title: 'Собрать архив', description: 'Проверяет игру и кладёт архив в её папку dist. Архив можно отправить боту.', annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }) },
+    mcp.registerTool('pack_game', { title: 'Собрать архив', description: 'Проверяет игру и кладёт архив в её папку dist. Чтобы отправить игру на платформу, архив не нужен: для этого есть upload_draft.', annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }) },
       guarded(async (a) => { const r = await cli('pack', find(a.game)); return say(r.text, !r.ok); }));
+    mcp.registerTool('take_screenshots', {
+      title: 'Снять экран игры', description: 'Проигрывает матч в браузере без окна и кладёт снимки в dist/shots: ширина 320 и 390, три языка, разные моменты. Возвращает пути к файлам и ошибки экрана. Откройте снимки и проверьте, что ничего не обрезано.',
+      annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }),
+    }, guarded(async (a) => { const r = await cli('shot', find(a.game)); return say(r.text, !r.ok); }));
+    mcp.registerTool('my_games', {
+      title: 'Игры на платформе', description: 'Игры автора на Critters: версии, что на проверке, что вернули и почему. Нужен ключ автора.', annotations: { readOnlyHint: true, openWorldHint: true },
+    }, guarded(async () => {
+      const to = access();
+      if (!to) return say(NO_KEY, true);
+      const r = await run([process.execPath, CLI, 'status'], { env: process.env });
+      return say(r.text.replaceAll(to.token, '***'), !r.ok);
+    }));
     mcp.registerTool('build_demo', {
       title: 'Собрать страницу для пробы',
-      description: 'Собирает в dist/demo страницу, где в игру можно сыграть с роботом в браузере, без сервера и платформы. Её можно выложить артефактом Claude или на любой хостинг файлов. Нужен робот.',
+      description: 'Собирает в dist/demo страницу, где в игру можно сыграть с роботом в браузере, без сервера и платформы. Её можно выложить артефактом Claude или на любой хостинг файлов. Нужен робот, если в игру нельзя играть одному.',
       annotations: { ...local, idempotentHint: true }, inputSchema: z.object({ game }),
     }, guarded(async (a) => {
       const r = await cli('demo', find(a.game));
@@ -136,7 +151,7 @@ export function serveMcp(folder: string) {
       annotations: { ...local, openWorldHint: true }, inputSchema: z.object({ game }),
     }, guarded(async (a) => {
       const to = access();
-      if (!to) return say('Нет ключа автора. Пусть автор выполнит в терминале critters login: ключ выдаёт студия в профиле Critters.', true);
+      if (!to) return say(NO_KEY, true);
       const r = await cli('publish', find(a.game), process.env);
       return say(r.text.replaceAll(to.token, '***'), !r.ok);
     }));
@@ -151,14 +166,4 @@ export function serveMcp(folder: string) {
   process.stdin.on('end', () => process.exit(0));
   serveStdio(make, { onerror: (err) => console.error(err.message) });
   console.error(`Critters MCP: ${relative(process.cwd(), root) || root}`);
-}
-
-async function freePort(from: number): Promise<number> {
-  for (let port = from; port < from + 100; port++) {
-    const free = await new Promise<boolean>((done) => {
-      const s = createServer().once('error', () => done(false)).listen(port, () => s.close(() => done(true)));
-    });
-    if (free) return port;
-  }
-  throw new Error('Нет свободного порта для симулятора.');
 }

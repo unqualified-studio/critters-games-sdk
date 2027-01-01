@@ -6,6 +6,7 @@ import { type GameModule, checkGame } from '@unqualified-studio/critters-sdk/che
 import { critterUrl } from '@unqualified-studio/critters-sdk/host';
 import { Match, WARMUP_MS } from '@unqualified-studio/critters-sdk/engine';
 import { gameCsp } from '@unqualified-studio/critters-sdk/host';
+import { explain } from '../cli/project.ts';
 import type { Player } from '@unqualified-studio/critters-sdk/engine';
 import type { FromPage, Setup, ToPage } from './protocol.ts';
 
@@ -13,7 +14,7 @@ const NAMES = ['Аня', 'Боря', 'Вера', 'Глеб', 'Даша', 'Его
 const LOG_MAX = 200;
 
 /** Локальная копия платформы: тот же движок, то же окно игры и те же запреты для окна игры. */
-export async function simulate(dir: string, port: number) {
+export async function simulate(dir: string, port: number, { quiet = false } = {}) {
   const pages = new Set<ServerWebSocket<undefined>>();
   let built: Built | null = null;
   let module: GameModule | null = null;
@@ -53,7 +54,7 @@ export async function simulate(dir: string, port: number) {
     } catch (err) {
       error = (err as Error).message;
       tell({ t: 'error', error });
-      console.error(error);
+      if (!quiet) console.error(error);
     }
   }
 
@@ -95,7 +96,7 @@ export async function simulate(dir: string, port: number) {
       fn();
     } catch (err) {
       match = null;
-      note(`ОШИБКА, матч остановлен: ${(err as Error).stack ?? err}`);
+      note(`ОШИБКА, матч остановлен: ${explain(String((err as Error).stack ?? err), built?.server ?? '')}`);
     }
   }
 
@@ -104,7 +105,7 @@ export async function simulate(dir: string, port: number) {
     guard(() => {
       if (!match) return;
       const out = match.take();
-      for (const e of out.errors) note(`ОШИБКА: ${e}`);
+      for (const e of out.errors) note(`ОШИБКА: ${explain(String(e), built?.server ?? '')}`);
       for (const { to, e } of out.events) {
         for (const p of players) if (!p.robot && online.has(p.id) && (!to || to.includes(p.id))) tell({ t: 'event', id: p.id, e });
         note(`Событие ${to ? `для ${to.join(', ')}` : 'всем'}: ${JSON.stringify(e).slice(0, 200)}`);
@@ -191,6 +192,26 @@ export async function simulate(dir: string, port: number) {
   });
 
   await rebuild();
+  const url = `http://localhost:${server.port}`;
+  const handle = {
+    url,
+    get manifest() { return built!.manifest; },
+    async forward(steps: number) {
+      if (built?.manifest.mode === 'realtime') return Bun.sleep(3000);
+      for (let i = 0; i < steps && match && !match.over; i++) command({ t: 'skip' });
+      if (!match || match.over) begin();
+    },
+    problems: () => log.filter((l) => l.includes('ОШИБКА')),
+    stop() {
+      clearTimeout(timer);
+      match = null;
+      void server.stop(true);
+    },
+  };
+  if (quiet) {
+    if (error) { handle.stop(); throw new Error(error); }
+    return handle;
+  }
   let pending: ReturnType<typeof setTimeout> | undefined;
   watch(dir, { recursive: true }, (_e, file) => {
     if (!file || /(^|\/)(node_modules|dist|\.git)(\/|$)/.test(relative('.', file))) return;
@@ -200,5 +221,6 @@ export async function simulate(dir: string, port: number) {
       void rebuild();
     }, 120);
   });
-  console.log(`Симулятор: http://localhost:${server.port}`);
+  console.log(`Симулятор: ${url}`);
+  return handle;
 }
