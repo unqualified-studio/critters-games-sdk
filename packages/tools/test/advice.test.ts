@@ -38,6 +38,15 @@ describe('проверка перед выпуском', () => {
     for (const part of ['Не нашёл кнопку выхода', 'Math.random', 'которых платформа не знает']) expect(text).not.toContain(part);
   });
 
+  it('не пропускает игру больше 20 МБ и говорит, сколько она весит', async () => {
+    expect((await critters('check')).text).toMatch(/Размер: \d+(,\d)? МБ из 20 МБ/);
+    const code = original['client/index.tsx']!;
+    writeFileSync(join(project, 'client/index.tsx'), `${code}\n(globalThis as Record<string, unknown>).noise = ${JSON.stringify('x'.repeat(20 * 1024 * 1024))};\n`);
+    const { text, code: exit } = await critters('check');
+    expect(exit).toBe(1);
+    expect(text).toContain('можно до 20 МБ');
+  });
+
   it('замечает опечатку, свою случайность и экран без выхода', async () => {
     change('game.json', '"robot": true', '"robot": true, "colour": "#fff"');
     change('server/index.ts', 'start(ctx) {', 'start(ctx) {\n    Math.random();');

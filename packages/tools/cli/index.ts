@@ -2,6 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { GAME_BYTES, gameBytes } from '@unqualified-studio/critters-sdk/archive';
 import { type Built, buildGame } from '@unqualified-studio/critters-sdk/build';
 import { type CheckResult, type GameModule, checkGame } from '@unqualified-studio/critters-sdk/check';
 import { LANGS } from '@unqualified-studio/critters-sdk/manifest';
@@ -166,11 +167,15 @@ async function verified(): Promise<Built> {
   const built = await busy('Собираю игру', () => buildGame(dir));
   const module = await load(built).catch((err: Error) => die(`Правила не запускаются:\n${explain(String(err.stack ?? err), built.server)}`));
   if (!report(checkGame(module, built.manifest), built.server)) die('Игра не прошла проверки.');
+  const size = gameBytes(built);
+  if (size > GAME_BYTES) die(`Игра весит ${mb(size)}, можно до ${mb(GAME_BYTES)}. Экран: ${mb(Buffer.byteLength(built.client))}. Сожмите звуки и картинки, которые он подключает.`);
+  say(ok(`Размер: ${mb(size)} из ${mb(GAME_BYTES)}`));
   const notes = await advice(dir, built);
   if (notes.length) say('', bold('Перед выпуском'), ...notes.map(warn));
   return built;
 }
 
+const mb = (n: number) => `${(Math.ceil(n / 1024 / 1024 * 10) / 10).toLocaleString('ru')} МБ`;
 const kb = (n: number) => `${Math.ceil(n / 1024)} КБ`;
 
 async function publish() {
