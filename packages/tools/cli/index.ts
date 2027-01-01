@@ -9,7 +9,7 @@ import { LANGS } from '@unqualified-studio/critters-sdk/manifest';
 import { access, forget, platformUrl, remember, upload, whoami } from './account.ts';
 import { type Changes, PICTURES, PLAIN, TEXTS, edit } from './edit.ts';
 import { advice, explain, freePort, readGameJson } from './project.ts';
-import { rollback, status, story, submit, visible, withdraw } from './manage.ts';
+import { rollback, stats, status, story, submit, visible, withdraw } from './manage.ts';
 import { Cancelled, answer, bold, busy, cyan, dim, fail, live, next, ok, pad, red, say, table, title, warn } from './ui.ts';
 import pkg from '../package.json';
 
@@ -31,6 +31,7 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Управлять', [
     ['status [игра]', 'ваши игры, версии и решения'],
+    ['stats [игра]', 'игроки, оценки и ошибки, срок - --days 1, 7 или 30'],
     ['rollback [версия] [игра]', 'вернуться на одобренную версию'],
     ['hide [игра]', 'скрыть из каталога'],
     ['show [игра]', 'вернуть в каталог'],
@@ -74,7 +75,7 @@ function parse() {
     return parseArgs({
       args: process.argv.slice(2), allowPositionals: true,
       options: {
-        help: { ...on, short: 'h' }, yes: { ...on, short: 'y' }, realtime: on, 'no-install': on, submit: on, port: text, lang: text,
+        help: { ...on, short: 'h' }, yes: { ...on, short: 'y' }, realtime: on, 'no-install': on, submit: on, port: text, lang: text, days: text,
         ...Object.fromEntries([...Object.keys(TEXTS), ...Object.keys(PLAIN), ...PICTURES].map((k) => [k, text])),
       },
     });
@@ -195,6 +196,7 @@ const COMMANDS: Record<string, () => unknown> = {
     say(ok('Ключ удалён с этого компьютера. Отключить его совсем можно в студии.'));
   },
   status: () => status(signed(), values[0]),
+  stats: () => stats(signed(), values[0], given.days as string | undefined),
   submit: () => submit(signed(), flag('yes'), values[0]),
   withdraw: () => withdraw(signed(), values[0]),
   story: () => story(signed(), values[0]),
@@ -248,7 +250,7 @@ const COMMANDS: Record<string, () => unknown> = {
 async function menu(): Promise<string> {
   const { select } = await import('@clack/prompts');
   const inGame = existsSync(join(dir, 'game.json')), known = !!access();
-  const names = [...(inGame ? ['dev', 'check', 'shot', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'submit', 'story', 'rollback', 'hide', 'show'] : ['login']), 'help'];
+  const names = [...(inGame ? ['dev', 'check', 'shot', 'edit', 'publish'] : ['new']), ...(known ? ['status', 'stats', 'submit', 'story', 'rollback', 'hide', 'show'] : ['login']), 'help'];
   const about = new Map(GROUPS.flatMap(([, rows]) => rows.map(([k, v]) => [k.split(' ')[0]!, v] as const)));
   say(title('critters', pkg.version));
   return answer(select({ showInstructions: false, message: 'Что сделать?', maxItems: 12, options: names.map((value) => ({ value, label: value, hint: about.get(value) ?? 'все команды' })) }));
