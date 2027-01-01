@@ -1,0 +1,37 @@
+name: game
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+permissions: { contents: read, packages: read }
+
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.5.0 }
+      - run: echo '//npm.pkg.github.com/:_authToken=${{ github.token }}' >> ~/.npmrc
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run check
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE: ${{ github.event.before }}
+          CRITTERS_TOKEN: ${{ secrets.CRITTERS_TOKEN }}
+        run: |
+          if [ -z "$CRITTERS_TOKEN" ]; then
+            echo "::notice::Нет секрета CRITTERS_TOKEN: игра проверена, но не отправлена."
+            exit 0
+          fi
+          now="$(jq -r .version game.json)"
+          was="$(git show "$BEFORE:game.json" 2>/dev/null | jq -r .version || true)"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$was" = "$now" ]; then
+            echo "::notice::version осталась $now: игра не отправлена."
+            exit 0
+          fi
+          bunx critters publish
