@@ -69,6 +69,13 @@ export function missingTexts(m: Manifest): string[] {
   return LANGS.filter((l) => l !== m.lang).flatMap((l) => TEXT_KEYS.filter((k) => m[k] && !m.i18n[l]?.[k]).map((k) => `i18n.${l}.${k}`));
 }
 
+const FIELDS = ['$schema', 'id', 'version', 'sdk', ...TEXT_KEYS, 'players', 'robot', 'mode', 'hz', 'fast', 'minutes', 'color', 'access', 'metrics', 'lang', 'i18n'];
+const PLAYER_FIELDS = ['min', 'max', 'keep', 'options', 'teams'];
+
+export function unknownFields(raw: Record<string, any>): string[] {
+  return [...Object.keys(raw).filter((k) => !FIELDS.includes(k)), ...Object.keys(raw.players ?? {}).filter((k) => !PLAYER_FIELDS.includes(k)).map((k) => `players.${k}`)];
+}
+
 /** Проверяет game.json и сразу называет все ошибки, а не первую. */
 export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } | { manifest: null; errors: string[] } {
   const errors: string[] = [];
@@ -84,7 +91,7 @@ export function parseManifest(raw: unknown): { manifest: Manifest; errors: [] } 
   };
   const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
-  need(typeof o.id === 'string' && /^[a-z][a-z0-9-]{1,29}$/.test(o.id), 'id - от 2 до 30 латинских букв, цифр и дефисов, первая буква');
+  need(typeof o.id === 'string' && /^[a-z][a-z0-9-]{1,29}$/.test(o.id), 'id - от 2 до 30 знаков: строчные латинские буквы, цифры и дефисы, первой идёт буква');
   need(typeof o.version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(o.version), 'version - три числа через точку, например 1.0.0');
   need(o.sdk === SDK_VERSION, `sdk - ${SDK_VERSION}, другие версии эта платформа не знает`);
   const title = str('title', LENGTHS.title);

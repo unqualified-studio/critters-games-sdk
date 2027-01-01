@@ -6,6 +6,7 @@
   "genre": "Логика",
   "about": "Три в ряд на поле 3×3",
   "rules": "Ходите по очереди. Кто первым поставит три своих знака в ряд, тот победил. На ход 20 секунд.",
+  "changes": "Первая версия",
   "players": { "min": 2, "max": 2 },
   "robot": true,
   "mode": "turns",
@@ -20,6 +21,7 @@
       "genre": "Puzzle",
       "about": "Three in a row on a 3×3 board",
       "rules": "Take turns. The first to put three of their marks in a row wins. You have 20 seconds per move.",
+      "changes": "First version",
       "metrics": { "draws": "Draws", "moves": "Moves per match" }
     },
     "uz": {
@@ -27,6 +29,7 @@
       "genre": "Mantiq",
       "about": "3×3 maydonda bir qatorda uchta",
       "rules": "Navbat bilan yuring. Oʻz belgisidan uchtasini birinchi boʻlib qatorga qoʻygan yutadi. Har bir yurishga 20 soniya.",
+      "changes": "Birinchi versiya",
       "metrics": { "draws": "Duranglar", "moves": "Oʻyindagi yurishlar" }
     }
   }

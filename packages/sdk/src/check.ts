@@ -131,12 +131,24 @@ export function checkGame(module: GameModule, info: Manifest): CheckResult[] {
     if (now >= limit) return `Матч тянется ${limit / 60_000} мин и заканчивается только по пределу платформы`;
   }, true);
   if (info.robot) {
+    let wrong = '';
+    const watched: RobotDefinition = !robot?.think ? robot! : {
+      ...robot,
+      think(view, me, tools) {
+        const t = robot.think!(view, me, tools), a = t && (Object.hasOwn(game.actions!, t.act) ? game.actions![t.act]! : null);
+        if (t && !a) wrong ||= `Робот делает ход «${t.act}», которого нет в actions. Есть: ${Object.keys(game.actions!).join(', ')}`;
+        const bad = t && a && Object.keys(a.shape).find((k) => !a.shape[k]!(t.payload?.[k]));
+        if (bad) wrong ||= `Робот в ходе «${t.act}» передаёт неподходящее ${bad}: ${JSON.stringify(t.payload?.[bad])}`;
+        return t;
+      },
+    };
     check('Роботы доигрывают матч до конца', () => {
       for (let seed = 1; seed <= 3; seed++) {
         // С роботом человек в одной команде, если команды есть.
-        const n = Math.max(2, info.players.min), m = start(people(n, n - 1, size), seed);
+        const n = Math.max(2, info.players.min), m = Match.start(game, info, watched, { players: people(n, n - 1, size), seed, online: people(n).map((p) => p.id) }, 0);
         const now = playOut(m);
         if (!m.over || now >= limit) return `Матч с роботом не закончился за ${limit / 60_000} мин`;
+        if (wrong) return wrong;
       }
     });
   }

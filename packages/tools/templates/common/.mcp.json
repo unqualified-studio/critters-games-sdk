@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "critters": { "command": "bun", "args": ["run", "--silent", "critters", "mcp", "."] }
+  }
+}
