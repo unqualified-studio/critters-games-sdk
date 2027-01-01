@@ -9,7 +9,8 @@ export type Game = {
   review: { state: 'waiting' | 'returned'; at: number; reason: string } | null; hidden: boolean; hiddenBy: 'author' | 'admin' | null;
   people: number; stars: number; votes: number; approved: string[];
 };
-export type Author = { name: string; games: Game[] };
+export type Right = 'publish' | 'tell' | 'manage' | 'more';
+export type Author = { name: string; rights?: Right[]; games: Game[] };
 export type Action = { op: 'submit'; rev: string } | { op: 'rollback'; version: string } | { op: 'withdraw' | 'hide' | 'show' };
 
 const file = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'critters', 'access.json');
@@ -60,4 +61,4 @@ async function ask(a: Access, path: string, init: RequestInit = {}): Promise<unk
 export const whoami = (a: Access) => ask(a, '/api/author') as Promise<Author>;
 export const upload = (a: Access, zip: Uint8Array) =>
   ask(a, '/api/games', { method: 'POST', body: new Blob([zip as Uint8Array<ArrayBuffer>]), headers: { 'content-type': 'application/zip' } }) as Promise<{ game: { id: string; rev: string } }>;
-export const manage = (a: Access, game: string, action: Action) => ask(a, `/api/author/games/${game}`, { method: 'POST', body: JSON.stringify(action), headers: { 'content-type': 'application/json' } });
+export const manage = async (a: Access, game: string, action: Action) => (await ask(a, `/api/author/games/${game}`, { method: 'POST', body: JSON.stringify(action), headers: { 'content-type': 'application/json' } }) as { game: Game | null }).game;

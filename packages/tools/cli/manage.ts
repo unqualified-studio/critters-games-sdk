@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Access, type Game, manage, whoami } from './account.ts';
+import { type Access, type Game, type Right, manage, whoami } from './account.ts';
 import { agree, answer, bold, busy, cyan, day, dim, green, live, next, ok, plural, red, say, title, warn, wrap, yellow } from './ui.ts';
 
 const ID = /^[a-z][a-z0-9-]{1,29}$/;
@@ -15,8 +15,11 @@ function here(): string | null {
   }
 }
 
-async function choose(to: Access, name: string | undefined): Promise<Game> {
-  const { games } = await busy('Смотрю ваши игры', () => whoami(to));
+type Mine = Game & { rights: Right[] };
+
+async function choose(to: Access, name: string | undefined): Promise<Mine> {
+  const me = await busy('Смотрю ваши игры', () => whoami(to)), rights = me.rights ?? [];
+  const games = me.games.map((g) => ({ ...g, rights }));
   if (!games.length) throw new Error('Игр на платформе пока нет. Загрузите первую: critters publish');
   const id = name ?? here();
   if (id) {
@@ -30,7 +33,9 @@ async function choose(to: Access, name: string | undefined): Promise<Game> {
   return answer(select({ showInstructions: false, message: 'Какая игра?', options: games.map((g) => ({ value: g, label: g.title, hint: g.id })) }));
 }
 
-function card(g: Game, full = false): string {
+const trusted = (g: Mine) => g.rights.includes('publish') && !(g.hidden && g.hiddenBy === 'admin') && g.review?.state !== 'returned';
+
+function card(g: Mine, full = false): string {
   const stars = g.votes ? `★ ${g.stars.toFixed(1).replace('.', ',')} (${g.votes})` : '';
   const numbers = [stars, g.people && `${plural(g.people, 'игрок', 'игрока', 'игроков')} за месяц`].filter(Boolean).join(' · ');
   const r = g.review;
@@ -42,25 +47,27 @@ function card(g: Game, full = false): string {
     g.draft && `  ${dim('○')} ${bold(g.draft)}  ${draft}`,
     r?.reason && `    ${wrap(r.reason, 4)}`,
     old.length > 0 && `  ${dim(`Прежние версии: ${old.join(', ')}`)}`,
-    g.draft && !r && next(`critters submit ${g.id}`, 'отправить на проверку'),
+    g.draft && !r && next(`critters submit ${g.id}`, trusted(g) ? 'открыть всем игрокам' : 'отправить на проверку'),
     r?.state === 'returned' && next('critters publish', 'загрузить исправленную версию'),
     full && r?.state === 'waiting' && next(`critters withdraw ${g.id}`, 'снять с проверки'),
-    full && g.live && g.hidden && g.hiddenBy === 'author' && next(`critters show ${g.id}`, 'вернуть в каталог'),
-    full && old.length > 0 && next(`critters rollback ${old[0]} ${g.id}`, 'вернуться на прежнюю версию'),
+    full && g.rights.includes('manage') && g.live && g.hidden && g.hiddenBy === 'author' && next(`critters show ${g.id}`, 'вернуть в каталог'),
+    full && g.rights.includes('manage') && old.length > 0 && next(`critters rollback ${old[0]} ${g.id}`, 'вернуться на прежнюю версию'),
   ].filter(Boolean).join('\n');
 }
 
 export async function status(to: Access, name?: string) {
   if (name) return say(card(await choose(to, name), true));
-  const { name: who, games } = await busy('Смотрю ваши игры', () => whoami(to));
-  say(dim(`${who} · ${games.length ? plural(games.length, 'игра', 'игры', 'игр') : 'игр пока нет'}`), '', games.map((g) => card(g)).join('\n\n') || next('critters publish', 'загрузить первую игру'));
+  const { name: who, games, rights = [] } = await busy('Смотрю ваши игры', () => whoami(to));
+  say(dim(`${who} · ${games.length ? plural(games.length, 'игра', 'игры', 'игр') : 'игр пока нет'}`), '', games.map((g) => card({ ...g, rights })).join('\n\n') || next('critters publish', 'загрузить первую игру'));
 }
 
-export async function submit(to: Access, name?: string, rev?: string) {
+export async function submit(to: Access, yes: boolean, name?: string, rev?: string) {
   const g = await choose(to, name);
   const build = rev ?? g.rev;
   if (!build) throw new Error(`У «${g.title}» нет черновика. Загрузите новую версию: critters publish`);
-  await busy('Отправляю на проверку', () => manage(to, g.id, { op: 'submit', rev: build }));
+  if (trusted(g)) await agree(`Открыть «${g.title}» ${g.draft} всем игрокам? Если версия просит новые доступы, она уйдёт на проверку.`, yes);
+  const after = await busy(trusted(g) ? 'Открываю версию' : 'Отправляю на проверку', () => manage(to, g.id, { op: 'submit', rev: build }));
+  if (after?.live === g.draft && !after?.review) return say(ok(`${bold(g.title)} ${g.draft} уже в каталоге.`));
   say(ok(`${bold(g.title)} ${g.draft} на проверке. О решении напишет бот, состояние покажет ${cyan('critters status')}.`));
 }
 

@@ -11,15 +11,17 @@ const GAMES = [
   { ...base, id: 'dice', title: 'Кости', live: '1.1.0', draft: '1.2.0', rev: 'rev-12', people: 21, stars: 4.5, votes: 8, approved: ['1.1.0', '1.0.0'] },
   { ...base, id: 'pairs', title: 'Пары', live: null, draft: '1.0.0', rev: 'rev-p', review: { state: 'returned', at: Date.now(), reason: 'Добавьте таймер' } },
 ];
+let rights = ['manage'];
 let calls: { path: string; body: unknown }[] = [];
 const platform = Bun.serve({
   port: 0,
   async fetch(req) {
     const { pathname } = new URL(req.url);
-    if (req.method === 'GET') return Response.json({ name: 'Аня', games: GAMES });
+    if (req.method === 'GET') return Response.json({ name: 'Аня', rights, games: GAMES });
     if (pathname === '/api/games') return Response.json({ game: { id: 'dice', rev: 'rev-new' } });
     const body = await req.json() as { op: string };
     calls.push({ path: pathname, body });
+    if (rights.includes('publish') && body.op === 'submit') return Response.json({ game: { ...GAMES[0], live: '1.2.0', draft: null, rev: null } });
     return body.op === 'show' ? Response.json({ errors: ['Игру скрыл администратор.'] }, { status: 422 }) : Response.json({ game: GAMES[0] });
   },
 });
@@ -31,7 +33,7 @@ async function critters(args: string[], cwd = home) {
 }
 
 beforeAll(async () => { expect((await critters(['new', 'dice', '--no-install'])).code).toBe(0); });
-beforeEach(() => { calls = []; });
+beforeEach(() => { calls = []; rights = ['manage']; });
 afterAll(() => {
   platform.stop(true);
   rmSync(home, { recursive: true, force: true });
@@ -59,6 +61,16 @@ describe('управление играми', () => {
     expect((await critters(['hide', 'dice', '--yes'])).code).toBe(0);
     expect((await critters(['rollback', '1.0.0', '--yes'], project)).text).toContain('открыта версия 1.0.0');
     expect(calls.map((c) => c.body)).toEqual([{ op: 'hide' }, { op: 'rollback', version: '1.0.0' }]);
+  });
+
+  it('с правом публиковать спрашивает согласие и открывает сразу', async () => {
+    rights = ['publish'];
+    const { text } = await critters(['status', 'dice']);
+    expect(text).toContain('открыть всем игрокам');
+    expect(text).not.toContain('critters rollback');
+    expect(await critters(['submit', 'dice'])).toMatchObject({ code: 1, text: expect.stringContaining('--yes') });
+    expect(calls).toEqual([]);
+    expect((await critters(['submit', 'dice', '--yes'])).text).toContain('Кости 1.2.0 уже в каталоге');
   });
 
   it('понятно отказывает', async () => {

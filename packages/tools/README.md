@@ -44,6 +44,8 @@ critters edit --cover обложка.png --shot-1 кадр.png
 
 Игроки увидят оформление в новой версии, когда её одобрят. `hide` и `rollback` просят подтверждение, в скриптах добавьте `--yes`.
 
+Если администратор разрешил вам публиковать без проверки, `submit` сразу открывает версию всем и тоже просит подтверждение. На проверку она уйдёт, только если просит новые доступы к телефону.
+
 Ключ лежит в `~/.config/critters/access.json`, читать его может только ваш пользователь. В GitHub Actions ключ берётся из `CRITTERS_TOKEN`.
 
 Руководство по играм: [critters-sdk](https://github.com/unqualified-studio/critters-games-sdk/blob/main/packages/sdk/README.md).

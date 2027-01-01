@@ -158,7 +158,7 @@ async function publish() {
   const { manifest, zip } = await verified();
   const { game } = await busy('Отправляю на платформу', () => upload(to, zip)).catch((err: Error) => die(`Платформа не приняла игру:\n${err.message}`));
   say('', ok(`${bold(manifest.title)} ${manifest.version} на платформе. Это черновик: его видите вы и администраторы.`));
-  if (flag('submit')) return submit(to, game.id, game.rev);
+  if (flag('submit')) return submit(to, flag('yes'), game.id, game.rev);
   say('', `  ${dim('Сыграйте в черновик в Critters на телефоне, затем:')}`, next(`critters submit ${game.id}`, 'отправить на проверку'));
 }
 
@@ -170,7 +170,7 @@ const COMMANDS: Record<string, () => unknown> = {
     say(ok('Ключ удалён с этого компьютера. Отключить его совсем можно в студии.'));
   },
   status: () => status(signed(), values[0]),
-  submit: () => submit(signed(), values[0]),
+  submit: () => submit(signed(), flag('yes'), values[0]),
   withdraw: () => withdraw(signed(), values[0]),
   hide: () => visible(signed(), false, values[0], flag('yes')),
   show: () => visible(signed(), true, values[0], flag('yes')),
