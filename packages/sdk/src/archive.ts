@@ -3,7 +3,7 @@ import { type Manifest, parseManifest } from './manifest.ts';
 
 /** Столько весит самый большой файл, который бот может скачать из Telegram. */
 export const ARCHIVE_BYTES = 20 * 1024 * 1024;
-const UNPACKED_BYTES = 40 * 1024 * 1024;
+export const GAME_BYTES = 20 * 1024 * 1024;
 const IMAGE_BYTES = 1024 * 1024;
 /** Скриншоты лежат в assets/shot-1, shot-2 и дальше. */
 export const MAX_SHOTS = 6;
@@ -29,6 +29,9 @@ export function packGame(raw: Record<string, unknown>, g: Omit<GamePackage, 'man
   }, { level: 9, mtime: new Date('2026-01-01T00:00:00Z') });
 }
 
+export const gameBytes = (g: Pick<GamePackage, 'server' | 'client' | 'cover' | 'poster' | 'icon' | 'shots'>) =>
+  [g.server, g.client].reduce((n, s) => n + new TextEncoder().encode(s).length, 0) + [g.cover, g.poster, g.icon, ...g.shots].reduce((n, i) => n + (i?.bytes.length ?? 0), 0);
+
 /** Имена скриншотов по порядку. Пропуски в номерах не мешают. */
 export const shotNames = (files: string[]) => Array.from({ length: MAX_SHOTS }, (_, i) => `shot-${i + 1}`).filter((name) => files.some((f) => f.split('/').at(-1)!.startsWith(`${name}.`)));
 
@@ -47,12 +50,12 @@ export function readGame(zip: Uint8Array): { game: GamePackage; errors: [] } | {
         if (seen.has(f.name) || f.size > f.originalSize + 1024) throw new Error('odd');
         seen.add(f.name);
         total += Math.max(f.size, f.originalSize);
-        if (total > UNPACKED_BYTES) throw new Error('big');
+        if (total > GAME_BYTES) throw new Error('big');
         return true;
       },
     });
   } catch (err) {
-    return fail((err as Error).message === 'big' ? 'Распакованная игра больше 40 МБ.' : 'Это не zip-архив или он повреждён.');
+    return fail((err as Error).message === 'big' ? 'Игра больше 20 МБ. Считается всё вместе: правила, экран, звуки и картинки.' : 'Это не zip-архив или он повреждён.');
   }
   const errors: string[] = [];
   const text = (name: string) => {

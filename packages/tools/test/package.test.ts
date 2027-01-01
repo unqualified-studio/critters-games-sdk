@@ -60,8 +60,8 @@ describe('архив', () => {
     const at = lie.findLastIndex((_, i) => lie[i] === 0x50 && lie[i + 1] === 0x4b && lie[i + 2] === 1 && lie[i + 3] === 2);
     new DataView(lie.buffer, lie.byteOffset).setUint32(at + 24, 1, true);
     expect(readGame(lie).errors).toEqual(['Это не zip-архив или он повреждён.']);
-    const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(41 * 1024 * 1024) }));
-    expect(errors[0]).toContain('40 МБ');
+    const { errors } = readGame(zipSync({ 'server/index.js': new Uint8Array(20 * 1024 * 1024 + 1) }));
+    expect(errors[0]).toContain('20 МБ');
   });
   it('game.json: переводы проверяются, а чего нет, берётся из английского и из основного текста', () => {
     const base = { id: 'one', version: '1.0.0', sdk: 1, title: 'Кот', about: 'Мяу', rules: 'Правила', players: { min: 1, max: 1 }, mode: 'turns', color: '#abcdef', metrics: { cats: { title: 'Коты', type: 'sum' } } };
