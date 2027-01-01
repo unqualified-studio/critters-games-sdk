@@ -99,6 +99,8 @@ export type Frame<V = unknown> = {
   /** realtime: номер последнего учтённого действия и действия всех игроков. */
   ack?: number;
   inputs?: Record<string, unknown>;
+  /** fast: что каждый сделает на следующих шагах. Сервер это уже получил, но ещё не сыграл. */
+  next?: Record<string, unknown[]>;
 };
 
 export type Standing = { id: string; score: number; place: number; left: boolean };
@@ -140,7 +142,7 @@ export type TopRow = { place: number; name: string; avatar: string; score: numbe
 
 /** Сообщения между платформой и окном игры. */
 export type ToGame =
-  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean; share?: boolean; lang?: Lang }
+  | { t: 'init'; me: string; players: ScreenPlayer[]; mode: 'turns' | 'realtime'; hz: number; fonts: GameFont[]; frame: Frame | null; online: boolean; access?: readonly Access[]; insets?: Insets; top?: boolean; share?: boolean; lang?: Lang; fast?: boolean }
   | { t: 'top'; id: number; rows: TopRow[] | null }
   | { t: 'shared'; id: number; done: boolean }
   | { t: 'insets'; insets: Insets }

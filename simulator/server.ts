@@ -109,7 +109,7 @@ export async function simulate(dir: string, port: number) {
         for (const p of players) if (!p.robot && online.has(p.id) && (!to || to.includes(p.id))) tell({ t: 'event', id: p.id, e });
         note(`Событие ${to ? `для ${to.join(', ')}` : 'всем'}: ${JSON.stringify(e).slice(0, 200)}`);
       }
-      if (out.dirty) for (const id of online) tell({ t: 'frame', id, f: match.frame(id) });
+      for (const id of out.dirty ? online : out.quick) tell({ t: 'frame', id, f: match.frame(id) });
       if (out.dirty) tell({ t: 'state', state: JSON.parse(match.snapshot()) });
       if (out.result) {
         tell({ t: 'result', result: out.result });

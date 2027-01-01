@@ -6,7 +6,7 @@ import type { Frame, FromGame, Haptic, Insets, ScreenPlayer, ToGame, TopRow } fr
 export type { Frame, Haptic, Insets, ScreenPlayer, TopRow } from '../types.ts';
 export { AccessError, type Camera, type Microphone, type MotionSensor } from './devices.ts';
 export type { Access, AccessReason, CameraOptions, MicrophoneOptions, Motion, Place } from '../types.ts';
-export { createPredictor, short, type Predictor } from './predictor.ts';
+export { createPredictor, foresee, short, type Predictor } from './predictor.ts';
 export { type Mood, PLAYER_COLORS, critterUrl } from '../critters.ts';
 export { type Lang, ruPlural } from '../lang.ts';
 
@@ -29,6 +29,8 @@ export type GameClient<V = any> = Devices & {
   /** Сколько мс сообщение идёт до сервера и обратно. null - ещё не измерили. */
   readonly ping: number | null;
   readonly hz: number;
+  /** По сколько шагов отправлять в одном client.input(). Обычно 2, с fast - 1, пока связь хорошая. Меняется по ходу матча. */
+  readonly batch: number;
   /** Язык игрока: en, ru или uz. */
   readonly lang: Lang;
   /** Отступы от чёлки и системных кнопок. В стилях это --safe-top, --safe-right, --safe-bottom и --safe-left. */
@@ -56,6 +58,9 @@ export type GameClient<V = any> = Devices & {
   onChange(fn: () => void): () => void;
 };
 
+/** С fast: при таком пинге вдвое больше пакетов только забивают канал, а при таком связь снова хорошая. */
+const WEAK_MS = 150, GOOD_MS = 120;
+
 /** Знакомится с платформой. Вызывается один раз при запуске игры. */
 export function connect<V = any>(): Promise<GameClient<V>> {
   return new Promise((ready) => {
@@ -68,7 +73,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
       const changes = new Set<() => void>();
       const on = <T>(set: Set<T>) => (fn: T) => (set.add(fn), () => void set.delete(fn));
       const send = (m: FromGame) => port.postMessage(m);
-      let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0, ping: number | null = null;
+      let me = '', players: ScreenPlayer[] = [], frame: Frame<V> | null = null, online = true, hz = 60, at = 0, ping: number | null = null, fast = false, weak = false;
       let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
       const tops = new Map<number, (rows: TopRow[] | null) => void>();
       const shares = new Map<number, (done: boolean) => void>();
@@ -82,6 +87,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         get online() { return online; },
         get ping() { return ping; },
         get hz() { return hz; },
+        get batch() { return fast && !weak ? 1 : 2; },
         get lang() { return spoken; },
         get insets() { return insets; },
         timeLeft() {
@@ -138,6 +144,7 @@ export function connect<V = any>(): Promise<GameClient<V>> {
           document.documentElement.lang = spoken;
           canTop = !!data.top;
           canShare = !!data.share;
+          fast = !!data.fast;
           ({ me, players, online, hz } = data);
           if (data.insets) setInsets(data.insets);
           for (const f of data.fonts) document.fonts.add(new FontFace('Critters', f.data, { weight: '100 900', unicodeRange: f.range }));
@@ -146,7 +153,10 @@ export function connect<V = any>(): Promise<GameClient<V>> {
         } else if (data.t === 'frame') setFrame(data.f as Frame<V>);
         else if (data.t === 'players') players = data.players;
         else if (data.t === 'online') online = data.on;
-        else if (data.t === 'ping') ping = data.ms;
+        else if (data.t === 'ping') {
+          ping = data.ms;
+          weak = ping > (weak ? GOOD_MS : WEAK_MS);
+        }
         else if (data.t === 'insets') setInsets(data.insets);
         for (const fn of changes) fn();
       };
