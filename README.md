@@ -1,19 +1,13 @@
 # Critters SDK
 
-Всё, чтобы сделать игру для [Critters](https://github.com/verve-neowise/critters-games): правила, экран, робот, проверки и симулятор платформы на своём компьютере. Нужен [Bun](https://bun.com) 1.5.
+Всё, чтобы сделать игру для [Critters](https://critters.neowise.uz): правила, экран, робот, проверки и симулятор платформы на своём компьютере. Нужен [Bun](https://bun.com) 1.5.
 
 ## Новая игра
 
-Возьмите SDK рядом с будущей игрой:
+С `--realtime` в конце получится заготовка с физикой, без него - игра по ходам:
 
 ```bash
-git clone https://github.com/verve-neowise/critters-games-sdk && cd critters-games-sdk && bun install && cd ..
-```
-
-Создайте игру. С `--realtime` получится заготовка с физикой, без него - игра по ходам:
-
-```bash
-bun critters-games-sdk/cli/index.ts new find-pair
+bunx -p github:unqualified-studio/critters-games-sdk#v0.1.0 critters new find-pair
 ```
 
 ```bash
@@ -361,6 +355,16 @@ claude mcp add critters-games -e CRITTERS_URL=https://ВАШ_ДОМЕН -e CRITT
 
 Пока платформа не запущена, `CRITTERS_URL` и `CRITTERS_TOKEN` можно не указывать: не будет работать только загрузка. Код игры выполняется на вашем компьютере, поэтому чужие игры этим сервером не проверяйте.
 
+## Обновить SDK
+
+Игра ставит SDK прямо с GitHub, по тегу версии. Сами обновления не приходят: поменяйте номер в `package.json` и выполните `bun install`.
+
+```json
+"@critters/sdk": "github:unqualified-studio/critters-games-sdk#v0.1.0"
+```
+
+Что нового в версиях, написано ниже. Уже загруженным играм обновление не нужно: SDK лежит внутри их архива.
+
 ## Что изменилось
 
 ### Январь 2027
@@ -398,4 +402,10 @@ claude mcp add critters-games -e CRITTERS_URL=https://ВАШ_ДОМЕН -e CRITT
 bun install && bun test && bun run typecheck
 ```
 
+Чтобы выпустить версию, увеличьте `version` в `package.json` и номер в двух командах выше. После слияния в `main` GitHub Actions сам поставит тег `v<version>`, и авторы смогут на неё перейти. Готовый тег не передвигается.
+
 Платформа хранит SDK у себя в `vendor`. Чтобы обновить его там, выполните в её папке `bash scripts/sdk.sh`: SDK должен лежать рядом, в папке `critters-games-sdk`.
+
+## Лицензия
+
+[MIT](LICENSE). Шрифты симулятора - по своей лицензии: [simulator/fonts/LICENSE](simulator/fonts/LICENSE).

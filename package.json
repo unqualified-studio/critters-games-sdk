@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "Игры для Critters: правила, экран, локальный симулятор платформы",
   "private": true,
+  "license": "MIT",
+  "repository": "github:unqualified-studio/critters-games-sdk",
   "type": "module",
   "bin": {
     "critters": "./cli/index.ts"

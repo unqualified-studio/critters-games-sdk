@@ -25,6 +25,12 @@ describe.each(['turns', 'realtime'])('заготовка %s', (name) => {
   });
 });
 
+it('команды в README ставят текущую версию', async () => {
+  const { repository, version } = await Bun.file(join(import.meta.dir, '../package.json')).json();
+  const found = (await Bun.file(join(import.meta.dir, '../README.md')).text()).match(/github:[\w/-]+#v[\d.]+/g);
+  expect(new Set(found)).toEqual(new Set([`${repository}#v${version}`]));
+});
+
 describe('архив', () => {
   const u = (s: string) => new TextEncoder().encode(s);
   it('называет все проблемы сразу', () => {
