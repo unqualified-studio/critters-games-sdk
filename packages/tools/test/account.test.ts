@@ -37,7 +37,7 @@ describe('вход и публикация', () => {
     expect(JSON.parse(at('game.json')).id).toBe('find-pair');
     expect(at('README.md')).toStartWith('# find-pair\n');
     expect(at('README.md')).not.toContain('{{');
-    expect(at('.npmrc')).toBe('@unqualified-studio:registry=https://npm.pkg.github.com\n');
+    expect(at('.npmrc')).toBe('@unqualified-studio:registry=https://npm.unqualified.uz/\n');
     expect(at('.github/workflows/game.yml')).toContain('critters publish');
     expect(existsSync(join(home, 'find-pair/client/index.tsx'))).toBe(true);
   });

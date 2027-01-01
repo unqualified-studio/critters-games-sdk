@@ -4,7 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions: { contents: read, packages: read }
+permissions: { contents: read }
 
 jobs:
   game:
@@ -15,7 +15,6 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.5.0 }
-      - run: echo '//npm.pkg.github.com/:_authToken=${{ github.token }}' >> ~/.npmrc
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run check

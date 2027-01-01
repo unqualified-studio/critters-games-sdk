@@ -4,20 +4,17 @@
 
 ## Новая игра
 
-Пакеты лежат в GitHub Packages, а он пускает только после входа, даже к открытым пакетам. Один раз на компьютере:
+Пакеты лежат в своём реестре, токен и вход не нужны. Один раз скажите Bun, где их брать:
 
-1. Создайте [токен GitHub](https://github.com/settings/tokens/new?scopes=read:packages&description=critters) с одним правом `read:packages`.
-2. Войдите. Логин - ваш на GitHub, пароль - этот токен:
+```bash
+echo "@unqualified-studio:registry=https://npm.unqualified.uz/" >> ~/.npmrc
+```
 
-   ```bash
-   npm login --scope=@unqualified-studio --auth-type=legacy --registry=https://npm.pkg.github.com
-   ```
+На Windows допишите строку из кавычек в файл `.npmrc` в своей домашней папке. Затем поставьте `critters`:
 
-3. Поставьте `critters`:
-
-   ```bash
-   bun add -g @unqualified-studio/critters-tools
-   ```
+```bash
+bun add -g @unqualified-studio/critters-tools
+```
 
 Создайте игру. С `--realtime` в конце получится заготовка с физикой, без него - игра по ходам:
 
@@ -386,7 +383,7 @@ bun add @unqualified-studio/critters-sdk@latest && bun add -d @unqualified-studi
 
 ### Январь 2027
 
-- SDK и `critters` стали пакетами GitHub Packages: `@unqualified-studio/critters-sdk` и `@unqualified-studio/critters-tools`. Раньше пакет назывался `@critters/sdk`: при переходе поменяйте имя в импортах. Код и архивы игр от этого не меняются.
+- SDK и `critters` стали пакетами на `npm.unqualified.uz`, ставятся без токена: `@unqualified-studio/critters-sdk` и `@unqualified-studio/critters-tools`. Раньше пакет назывался `@critters/sdk`: при переходе поменяйте имя в импортах. Код и архивы игр от этого не меняются.
 - `critters login` и `critters status`. Без `CRITTERS_URL` команда работает с critters.neowise.uz.
 - `fast` - быстрая сеть для игр, где важен каждый шаг. Вместе с ней `client.batch` и `foresee()`.
 

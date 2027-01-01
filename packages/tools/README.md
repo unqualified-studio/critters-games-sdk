@@ -2,20 +2,17 @@
 
 Инструменты для игр [Critters](https://critters.neowise.uz). Нужен [Bun](https://bun.com) 1.5.
 
-Пакеты лежат в GitHub Packages, а он пускает только после входа, даже к открытым пакетам. Один раз на компьютере:
+Пакеты лежат в своём реестре, токен и вход не нужны. Один раз скажите Bun, где их брать:
 
-1. Создайте [токен GitHub](https://github.com/settings/tokens/new?scopes=read:packages&description=critters) с одним правом `read:packages`.
-2. Войдите. Логин - ваш на GitHub, пароль - этот токен:
+```bash
+echo "@unqualified-studio:registry=https://npm.unqualified.uz/" >> ~/.npmrc
+```
 
-   ```bash
-   npm login --scope=@unqualified-studio --auth-type=legacy --registry=https://npm.pkg.github.com
-   ```
+На Windows допишите строку из кавычек в файл `.npmrc` в своей домашней папке. Затем поставьте `critters`:
 
-3. Поставьте `critters`:
-
-   ```bash
-   bun add -g @unqualified-studio/critters-tools
-   ```
+```bash
+bun add -g @unqualified-studio/critters-tools
+```
 
 | Команда | Что делает |
 |---|---|

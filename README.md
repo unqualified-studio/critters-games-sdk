@@ -9,20 +9,17 @@
 
 ## Установка
 
-Пакеты лежат в GitHub Packages, а он пускает только после входа, даже к открытым пакетам. Один раз на компьютере:
+Пакеты лежат в своём реестре, токен и вход не нужны. Один раз скажите Bun, где их брать:
 
-1. Создайте [токен GitHub](https://github.com/settings/tokens/new?scopes=read:packages&description=critters) с одним правом `read:packages`.
-2. Войдите. Логин - ваш на GitHub, пароль - этот токен:
+```bash
+echo "@unqualified-studio:registry=https://npm.unqualified.uz/" >> ~/.npmrc
+```
 
-   ```bash
-   npm login --scope=@unqualified-studio --auth-type=legacy --registry=https://npm.pkg.github.com
-   ```
+На Windows допишите строку из кавычек в файл `.npmrc` в своей домашней папке. Затем поставьте `critters`:
 
-3. Поставьте `critters`:
-
-   ```bash
-   bun add -g @unqualified-studio/critters-tools
-   ```
+```bash
+bun add -g @unqualified-studio/critters-tools
+```
 
 ## Новая игра
 
@@ -55,6 +52,16 @@ bun install && bun test && bun run typecheck
 ```
 
 Версия у обоих пакетов одна. Чтобы выпустить её, увеличьте `version` в обоих `package.json`: после слияния в `main` GitHub Actions опубликует пакеты и поставит тег. Выпущенную версию не заменить.
+
+### Реестр
+
+На `npm.unqualified.uz` работает [Verdaccio](https://verdaccio.org), настройки в `registry`. Скачивать пакеты `@unqualified-studio` может каждый, публиковать - только GitHub Actions этого репозитория: ключ лежит в секрете `NPM_AUTH`. Остальные библиотеки идут с npmjs.com.
+
+Поставить реестр или обновить его настройки может владелец сервера. Первый запуск сам создаст ключ и положит его в секреты, с `--new-key` ключ заменится:
+
+```bash
+bash registry/install.sh
+```
 
 ## Лицензия
 

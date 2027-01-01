@@ -1,0 +1,9 @@
+npm.unqualified.uz {
+	encode zstd gzip
+	redir / https://github.com/unqualified-studio/critters-games-sdk
+	reverse_proxy 127.0.0.1:4873
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

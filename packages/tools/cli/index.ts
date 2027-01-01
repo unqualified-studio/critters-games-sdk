@@ -33,8 +33,7 @@ function die(message: string): never {
 }
 
 const SDK = '@unqualified-studio/critters-sdk';
-const REGISTRY = 'https://npm.pkg.github.com';
-const LOGIN = `npm login --scope=@unqualified-studio --auth-type=legacy --registry=${REGISTRY}`;
+const REGISTRY = 'https://npm.unqualified.uz/';
 
 async function create(name: string | undefined) {
   if (!name || !/^[a-z][a-z0-9-]{1,29}$/.test(name)) die('Имя игры: латинские буквы, цифры и дефисы, например critters new find-pair');
@@ -59,7 +58,7 @@ async function create(name: string | undefined) {
   console.log(`Игра создана: ${target}`);
   if (!flag('no-install')) {
     const code = await Bun.spawn([process.execPath, 'install'], { cwd: target, stdio: ['ignore', 'inherit', 'inherit'] }).exited;
-    if (code) die(`\nЗависимости не поставились. Если GitHub Packages ответил 401 или 403, войдите и повторите bun install:\n  ${LOGIN}`);
+    if (code) die(`\nЗависимости не поставились. Проверьте интернет и повторите bun install в папке ${name}.`);
   }
   console.log(`\n  cd ${name}${flag('no-install') ? '\n  bun install' : ''}\n  bun run dev`);
 }
