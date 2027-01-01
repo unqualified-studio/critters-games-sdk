@@ -1,6 +1,6 @@
 {
   "name": "@unqualified-studio/critters-tools",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "critters: создать игру для Critters, проверить, запустить и отправить на платформу",
   "license": "MIT",
   "repository": {
@@ -31,6 +31,6 @@
     "typescript": "7.1.2"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://npm.unqualified.uz/"
   }
 }

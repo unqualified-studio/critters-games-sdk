@@ -19,20 +19,21 @@ jobs:
       - run: bun packages/tools/cli/index.ts demo packages/tools/examples/four-in-a-row
       - name: Путь автора с локальным реестром
         run: bash scripts/try.sh
+        env: { DOCKER: '1' }
   publish:
     if: github.event_name == 'push'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency: { group: publish, cancel-in-progress: false }
-    permissions: { contents: write, packages: write }
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile
       - run: bash scripts/publish.sh
-        env: { NODE_AUTH_TOKEN: '${{ github.token }}' }
+        env: { NPM_AUTH: '${{ secrets.NPM_AUTH }}' }
       - run: |
           tag="v$(jq -r .version packages/sdk/package.json)"
           if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then

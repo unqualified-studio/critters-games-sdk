@@ -1,0 +1,21 @@
+storage: ./storage
+auth:
+  htpasswd:
+    file: ./htpasswd
+    max_users: -1
+packages:
+  '@unqualified-studio/*':
+    access: $all
+    publish: publisher
+    unpublish: nobody
+  '**':
+    access: nobody
+    publish: nobody
+server:
+  trustProxy: uniquelocal
+web:
+  enable: false
+log:
+  type: stdout
+  format: pretty
+  level: warn
